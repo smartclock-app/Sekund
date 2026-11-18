@@ -1,7 +1,7 @@
 package uk.dnpk.sekund.plugins.declarative
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,6 +17,8 @@ import uk.dnpk.sekund.sdk.widget.Widget
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
 import uk.dnpk.sekund.ui.components.ErrorCard
 import uk.dnpk.sekund.ui.components.MessageCard
+import uk.dnpk.sekund.ui.components.Pill
+import uk.dnpk.sekund.ui.components.PillTone
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -71,12 +73,12 @@ class DeclarativeWidget(
         when (state) {
             Loadable.Loading -> MessageCard(title = definition.manifest.name, message = "Loading…")
             is Loadable.Failed -> ErrorCard(title = "${definition.manifest.name} couldn't load", message = state.message)
-            is Loadable.Ready -> Column {
+            is Loadable.Ready -> Column(verticalArrangement = Arrangement.spacedBy(Sekund.theme.spacing / 2)) {
                 DeclarativeView(view, ViewContext(state.data, settings, templates, images), large)
                 val problem = state.refreshError
                 if (problem != null) {
                     // Last good data is still shown; say it may be out of date.
-                    Text("Not updated: $problem", color = Sekund.theme.colors.warning)
+                    Pill(text = "Not updated: $problem", tone = PillTone.Warning)
                 }
             }
         }

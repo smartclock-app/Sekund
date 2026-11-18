@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import uk.dnpk.sekund.ui.theme.Sekund
 
@@ -28,6 +29,8 @@ import uk.dnpk.sekund.ui.theme.Sekund
  * @param unit an optional smaller unit drawn after the value ("°C", "km/h").
  * @param label an optional muted line underneath.
  * @param icon an optional icon to the left, sized to match the value.
+ * @param valueStyle the value's text style; defaults to `Sekund.type.display`. Pass a bigger one
+ *   where there's room, e.g. in the main panel.
  */
 @Composable
 fun StatTile(
@@ -36,6 +39,7 @@ fun StatTile(
     unit: String? = null,
     label: String? = null,
     icon: ImageVector? = null,
+    valueStyle: TextStyle = Sekund.type.display,
 ) {
     val colors = Sekund.theme.colors
     val type = Sekund.type
@@ -51,7 +55,7 @@ fun StatTile(
         Column {
             // The unit sits on the same baseline as the value, just smaller.
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(value, style = type.display, maxLines = 1, modifier = Modifier.alignByBaseline())
+                Text(value, style = valueStyle, maxLines = 1, modifier = Modifier.alignByBaseline())
                 if (unit != null) {
                     Text(
                         unit,

@@ -15,7 +15,7 @@ import uk.dnpk.sekund.protocol.declarative.ViewDefinition
 import uk.dnpk.sekund.ui.components.SekundCard
 import uk.dnpk.sekund.ui.theme.Sekund
 
-/** A picture with an optional caption. The picture is downloaded in the background. */
+/** A picture reaching the card's edges, with an optional caption. The picture is downloaded in the background. */
 @Composable
 internal fun ImageView(view: ViewDefinition.Image, context: ViewContext) {
     val url = context.text(view.url) ?: ""
@@ -23,21 +23,23 @@ internal fun ImageView(view: ViewDefinition.Image, context: ViewContext) {
     val result by produceState<ImageResult>(ImageResult.Loading, url) {
         value = context.images.load(url)
     }
+    val colors = Sekund.theme.colors
+    val padding = Modifier.padding(Sekund.theme.cardPadding)
+    val caption = context.text(view.caption)
 
     SekundCard(padded = false) {
         Column {
             when (val current = result) {
-                ImageResult.Loading -> Text("Loading…", modifier = Modifier.padding(Sekund.theme.cardPadding))
-                is ImageResult.Failed -> Text(current.message, color = Sekund.theme.colors.error, modifier = Modifier.padding(Sekund.theme.cardPadding))
+                ImageResult.Loading -> Text("Loading…", style = Sekund.type.body, color = colors.onCardMuted, modifier = padding)
+                is ImageResult.Failed -> Text(current.message, style = Sekund.type.body, color = colors.error, modifier = padding)
                 is ImageResult.Loaded -> Image(
                     bitmap = current.bitmap,
-                    contentDescription = context.text(view.caption),
+                    contentDescription = caption,
                     contentScale = ContentScale.FillWidth,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            val caption = context.text(view.caption)
-            if (!caption.isNullOrEmpty()) Text(caption, modifier = Modifier.padding(Sekund.theme.cardPadding))
+            if (!caption.isNullOrEmpty()) Text(caption, style = Sekund.type.caption, color = colors.onCardMuted, modifier = padding)
         }
     }
 }

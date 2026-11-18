@@ -88,17 +88,18 @@
   },
   "lookups": {
     // OpenWeather icon codes (d = day, n = night): https://openweathermap.org/weather-conditions
+    // Values are Sekund icon names (SekundIcons.names); an emoji would work too.
     "icons": {
-      "01d": "☀️", "01n": "🌙",
-      "02d": "🌤️", "02n": "☁️",
-      "03d": "⛅", "03n": "☁️",
-      "04d": "☁️", "04n": "☁️",
-      "09d": "🌧️", "09n": "🌧️",
-      "10d": "🌦️", "10n": "🌧️",
-      "11d": "⛈️", "11n": "⛈️",
-      "13d": "❄️", "13n": "❄️",
-      "50d": "🌫️", "50n": "🌫️",
-      "*": "🌡️"
+      "01d": "clear_day", "01n": "clear_night",
+      "02d": "partly_cloudy_day", "02n": "cloud",
+      "03d": "cloud", "03n": "cloud",
+      "04d": "cloud", "04n": "cloud",
+      "09d": "rainy", "09n": "rainy",
+      "10d": "rainy", "10n": "rainy",
+      "11d": "thunderstorm", "11n": "thunderstorm",
+      "13d": "weather_snowy", "13n": "weather_snowy",
+      "50d": "foggy", "50n": "foggy",
+      "*": "cloud"
     }
   }
 }

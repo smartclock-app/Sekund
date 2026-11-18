@@ -26,6 +26,7 @@ import uk.dnpk.sekund.sdk.settings.DescriptorSettingsSchema
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import uk.dnpk.sekund.ui.icons.SekundIcons
 
 // The shipped definitions are real files, so test them like a user's: they must load cleanly and map
 // realistic answers correctly.
@@ -71,6 +72,14 @@ class BuiltInDefinitionsTest {
     }
 
     @Test
+    fun weatherIconsAreBundledSekundIcons() = runTest {
+        // Unknown names would still show (as text), so check every lookup value is a real icon.
+        val icons = load("weather.widget.json").lookups.getValue("icons")
+        val unknown = icons.values.filter { it !in SekundIcons.names }
+        assertEquals(emptyList(), unknown, "weather icons Sekund doesn't bundle")
+    }
+
+    @Test
     fun weatherShowsTheChosenUnits() = runTest {
         val weather = load("weather.widget.json")
         val answer = """{ "name": "Leeds", "main": { "temp": 11.6, "feels_like": 9.2, "humidity": 81 },
@@ -80,7 +89,7 @@ class BuiltInDefinitionsTest {
         val us = run(weather, """{ "account": "acc_1", "postcode": "90210", "country": "US", "temperatureUnit": "F", "windUnit": "km/h" }""", { answer })
 
         // 4.5 m/s is 10 mph (the old app showed "5 mph": the m/s number with the wrong label).
-        assertEquals(mapOf("temp" to "12°C", "feelsLike" to "9°C", "wind" to "10 mph", "humidity" to "81%", "summary" to "light rain", "icon" to "🌦️", "place" to "Leeds"), uk.fields)
+        assertEquals(mapOf("temp" to "12°C", "feelsLike" to "9°C", "wind" to "10 mph", "humidity" to "81%", "summary" to "light rain", "icon" to "rainy", "place" to "Leeds"), uk.fields)
         assertEquals("53°F", us.fields["temp"])
         assertEquals("16 km/h", us.fields["wind"])
         assertTrue(requested.first().endsWith("/data/2.5/weather?zip=LS1%204AP,GB&units=metric"), requested.first())
@@ -96,7 +105,7 @@ class BuiltInDefinitionsTest {
         val forecast = run(weather, """{ "account": "acc_1", "postcode": "LS1 4AP" }""", { answer }, source = "forecast")
 
         assertEquals(2, forecast.rows.size)
-        assertEquals(mapOf("time" to "09:00", "icon" to "☀️", "summary" to "clear sky", "temp" to "15°C", "wind" to "4 mph"), forecast.rows[0])
+        assertEquals(mapOf("time" to "09:00", "icon" to "clear_day", "summary" to "clear sky", "temp" to "15°C", "wind" to "4 mph"), forecast.rows[0])
     }
 
     @Test

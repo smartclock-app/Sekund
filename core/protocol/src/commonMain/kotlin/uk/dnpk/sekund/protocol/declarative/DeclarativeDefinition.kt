@@ -38,7 +38,7 @@ import uk.dnpk.sekund.protocol.settings.SettingsDescriptor
  * @property sources extra named sources, e.g. a forecast for the [expanded] view.
  * @property view widgets only: how the data is shown.
  * @property expanded widgets only: an optional full-screen view, opened by tapping the widget.
- * @property lookups named tables for the `|lookup:name` filter, e.g. weather codes to emoji. The key
+ * @property lookups named tables for the `|lookup:name` filter, e.g. weather codes to icon names. The key
  *   `"*"` is used when nothing else matches.
  */
 @Serializable
@@ -140,7 +140,10 @@ data class RowsDefinition(
 /** A built-in way of showing data. Its text values are templates over the mapped field names, e.g. `"{temp}°"`. */
 @Serializable
 sealed class ViewDefinition {
-    /** A big value with a label, an optional icon (text or emoji) and some smaller lines under it. */
+    /**
+     * A big value with a label, an optional icon and some smaller lines under it. The icon is a
+     * Sekund icon name such as `rainy` (see `SekundIcons.names`), or any short text such as an emoji.
+     */
     @Serializable
     @SerialName("stat")
     data class Stat(
