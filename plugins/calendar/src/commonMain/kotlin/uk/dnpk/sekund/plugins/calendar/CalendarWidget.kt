@@ -2,13 +2,10 @@ package uk.dnpk.sekund.plugins.calendar
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -27,8 +24,11 @@ import uk.dnpk.sekund.sdk.context.Loadable
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
 import uk.dnpk.sekund.sdk.widget.Widget
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
+import uk.dnpk.sekund.ui.components.CardHeader
 import uk.dnpk.sekund.ui.components.MessageCard
+import uk.dnpk.sekund.ui.components.MessageKind
 import uk.dnpk.sekund.ui.components.SekundCard
+import uk.dnpk.sekund.ui.icons.SekundIcons
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -107,7 +107,7 @@ class CalendarWidget(private val context: InstanceContext<CalendarSettings>) : W
                 MessageCard(
                     title = "Some events may be missing",
                     message = state.problems.joinToString("\n"),
-                    barColor = Sekund.theme.colors.warning,
+                    kind = MessageKind.Warning,
                 )
             }
 
@@ -117,9 +117,8 @@ class CalendarWidget(private val context: InstanceContext<CalendarSettings>) : W
             }
 
             for (group in groups) {
-                SekundCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(group.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                SekundCard(header = { CardHeader(group.title, icon = SekundIcons.Calendar) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (event in group.events) {
                             EventRow(event, EventTimeText.describe(event, now.date, preferences))
                         }
