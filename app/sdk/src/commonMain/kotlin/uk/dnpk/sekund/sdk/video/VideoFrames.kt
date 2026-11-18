@@ -13,10 +13,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.flow.Flow
+import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
  * Shows live [frames] (e.g. from [mjpegFrames]) as a video, letterboxed to [aspectRatio].
@@ -34,7 +34,7 @@ fun VideoFrames(frames: Flow<ImageBitmap>, aspectRatio: Float, label: String, mo
     Box(modifier = modifier.aspectRatio(aspectRatio), contentAlignment = Alignment.Center) {
         val frame = latest
         if (frame == null) {
-            Text("$label: connecting…", color = Color.White)
+            Text("$label: connecting…", style = Sekund.type.body, color = Sekund.theme.colors.onCardMuted)
         } else {
             Image(bitmap = frame, contentDescription = label, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         }
