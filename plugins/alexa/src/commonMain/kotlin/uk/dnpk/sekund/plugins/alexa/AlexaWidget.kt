@@ -1,19 +1,15 @@
 package uk.dnpk.sekund.plugins.alexa
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -21,10 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,7 +35,11 @@ import uk.dnpk.sekund.sdk.time.TimeFormat
 import uk.dnpk.sekund.sdk.widget.Widget
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
 import uk.dnpk.sekund.ui.components.MessageCard
+import uk.dnpk.sekund.ui.components.MessageKind
+import uk.dnpk.sekund.ui.components.Pill
+import uk.dnpk.sekund.ui.components.PillTone
 import uk.dnpk.sekund.ui.components.SekundCard
+import uk.dnpk.sekund.ui.icons.SekundIcons
 import uk.dnpk.sekund.ui.theme.Sekund
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -53,6 +51,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class AlexaWidget(private val context: InstanceContext<AlexaSettings>) : Widget {
     private val data = AlexaData(context)
 
+    @OptIn(ExperimentalLayoutApi::class) // FlowRow
     @Composable
     override fun Content(location: WidgetLocation) {
         if (context.settings.account == null) {
@@ -68,19 +67,28 @@ class AlexaWidget(private val context: InstanceContext<AlexaSettings>) : Widget 
 
         Column(verticalArrangement = Arrangement.spacedBy(Sekund.theme.spacing)) {
             val problem = problemOf(nowPlaying, reminders)
-            if (problem != null) MessageCard(title = "Alexa", message = problem, barColor = Sekund.theme.colors.warning)
+            if (problem != null) MessageCard(title = "Alexa", message = problem, kind = MessageKind.Warning)
 
             val playing = (nowPlaying as? Loadable.Ready)?.data
             if (playing != null) NowPlayingCard(playing, playing.progressAt(nowInstant), lyrics)
 
+            // Timers (accent, counting down) and alarms/reminders (neutral) as pills that wrap onto
+            // more lines when there are many.
             val current = (reminders as? Loadable.Ready)?.data
-            if (current != null) {
-                for (timer in current.timers) {
-                    ReminderCard(timer.label, countdown((timer.endsAt - nowInstant).inWholeMilliseconds))
-                }
+            if (current != null && (current.timers.isNotEmpty() || current.alarms.isNotEmpty())) {
                 val preferences by context.time.preferences.collectAsState()
-                for (alarm in current.alarms) {
-                    ReminderCard(alarm.label, TimeFormat.shortTime(alarm.at, preferences))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (timer in current.timers) {
+                        val remaining = countdown((timer.endsAt - nowInstant).inWholeMilliseconds)
+                        Pill(text = "${timer.label}  $remaining", tone = PillTone.Accent, icon = SekundIcons.Timer)
+                    }
+                    for (alarm in current.alarms) {
+                        val at = TimeFormat.shortTime(alarm.at, preferences)
+                        Pill(text = "${alarm.label}  $at", icon = SekundIcons.Alarm)
+                    }
                 }
             }
         }
@@ -93,42 +101,49 @@ class AlexaWidget(private val context: InstanceContext<AlexaSettings>) : Widget 
         return null
     }
 
+    /**
+     * The album art across the full width of the card (no padding, clipped to the card's corners),
+     * then the title, artist, progress bar and lyrics underneath.
+     */
     @Composable
     private fun NowPlayingCard(playing: NowPlaying, progressMs: Long, lyrics: Lyrics?) {
-        val colors = Sekund.theme.colors
-        SekundCard {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val art = albumArt(playing.artUrl)
-                    if (art != null) {
-                        Image(
-                            bitmap = art,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.width(96.dp).aspectRatio(1f).clip(RoundedCornerShape(8.dp)),
-                        )
-                        Spacer(Modifier.width(12.dp))
+        val theme = Sekund.theme
+        val colors = theme.colors
+        SekundCard(padded = false) {
+            Column {
+                val art = albumArt(playing.artUrl)
+                if (art != null) {
+                    Image(
+                        bitmap = art,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                    )
+                }
+                Column(
+                    modifier = Modifier.padding(theme.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(playing.title, style = Sekund.type.headline, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val artist = playing.artist
+                    if (artist != null) {
+                        Text(artist, style = Sekund.type.body, color = colors.onCardMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(playing.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val artist = playing.artist
-                        if (artist != null) Text(artist, color = colors.onCardMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (!playing.isRadio && playing.lengthMs > 0) {
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { progressMs.toFloat() / playing.lengthMs },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = colors.accent,
-                            )
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(minutesAndSeconds(progressMs), color = colors.onCardMuted, style = MaterialTheme.typography.bodySmall)
-                                Text(minutesAndSeconds(playing.lengthMs), color = colors.onCardMuted, style = MaterialTheme.typography.bodySmall)
-                            }
+                    if (!playing.isRadio && playing.lengthMs > 0) {
+                        LinearProgressIndicator(
+                            progress = { progressMs.toFloat() / playing.lengthMs },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            color = colors.accent,
+                            trackColor = colors.onCardMuted.copy(alpha = 0.2f),
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(minutesAndSeconds(progressMs), style = Sekund.type.caption, color = colors.onCardMuted)
+                            Text(minutesAndSeconds(playing.lengthMs), style = Sekund.type.caption, color = colors.onCardMuted)
                         }
                     }
+                    val window = lyrics?.windowAt(progressMs)
+                    if (window != null) LyricsLines(window)
                 }
-                val window = lyrics?.windowAt(progressMs)
-                if (window != null) LyricsLines(window)
             }
         }
     }
@@ -136,20 +151,13 @@ class AlexaWidget(private val context: InstanceContext<AlexaSettings>) : Widget 
     @Composable
     private fun LyricsLines(window: LyricsWindow) {
         val muted = Sekund.theme.colors.onCardMuted
-        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(window.previous ?: "", color = muted, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(window.current, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(window.next ?: "", color = muted, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-
-    @Composable
-    private fun ReminderCard(label: String, value: String) {
-        SekundCard {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(window.previous ?: "", style = Sekund.type.body, color = muted, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(window.current, style = Sekund.type.title, textAlign = TextAlign.Center)
+            Text(window.next ?: "", style = Sekund.type.body, color = muted, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 

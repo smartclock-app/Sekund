@@ -51,8 +51,6 @@ enum class MessageKind {
  * ```
  * MessageCard("Weather couldn't start", message = "Check the API key", kind = MessageKind.Error)
  * ```
- *
- * @param barColor overrides the kind's colour. Kept so older callers still compile; prefer [kind].
  */
 @Composable
 fun MessageCard(
@@ -60,10 +58,9 @@ fun MessageCard(
     message: String? = null,
     kind: MessageKind = MessageKind.Info,
     modifier: Modifier = Modifier,
-    barColor: Color? = null,
 ) {
     val colors = Sekund.theme.colors
-    val tint = barColor ?: kind.color(colors)
+    val tint = kind.color(colors)
 
     SekundCard(modifier = modifier) {
         Row(
