@@ -46,14 +46,14 @@ fun SettingsForm(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Sekund.theme.spacing)) {
         if (descriptor.fields.isEmpty()) {
-            Text("This has no settings.", color = Sekund.theme.colors.onBackground)
+            Text("This has no settings.", style = Sekund.type.body, color = Sekund.theme.colors.onCardMuted)
         }
         for (field in descriptor.fields) {
             val path = if (pathPrefix.isEmpty()) field.key else "$pathPrefix.${field.key}"
             Column {
                 FieldEditor(field, value, onChange, choices, issues, path)
                 for (issue in issuesFor(issues, path)) {
-                    Text(issue.message, color = Sekund.theme.colors.error)
+                    Text(issue.message, style = Sekund.type.caption, color = Sekund.theme.colors.error)
                 }
             }
         }

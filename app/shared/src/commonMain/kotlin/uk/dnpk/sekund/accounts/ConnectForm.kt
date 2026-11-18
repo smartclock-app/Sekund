@@ -2,13 +2,11 @@ package uk.dnpk.sekund.accounts
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -20,9 +18,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import uk.dnpk.sekund.protocol.auth.AuthMethodDefinition
@@ -36,6 +33,11 @@ import uk.dnpk.sekund.runtime.relay.ServerSignIn
 import uk.dnpk.sekund.runtime.relay.ServerSignInStatus
 import uk.dnpk.sekund.runtime.relay.ServerSignIns
 import uk.dnpk.sekund.runtime.services.AlertCenter
+import uk.dnpk.sekund.settings.SekundChip
+import uk.dnpk.sekund.settings.fieldShape
+import uk.dnpk.sekund.settings.sekundFieldColors
+import uk.dnpk.sekund.ui.components.SekundButton
+import uk.dnpk.sekund.ui.components.SekundCard
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -47,6 +49,7 @@ import uk.dnpk.sekund.ui.theme.Sekund
  * - browser sign-in: a link (and QR code) from the Sekund server when it can sign in to the provider,
  *   otherwise a note that it's done from the companion app.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConnectForm(
     auth: AuthRegistry,
@@ -92,105 +95,126 @@ fun ConnectForm(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(Sekund.theme.spacing)) {
-        val title = if (reconnect == null) "Connect ${definition.name}" else "Reconnect ${reconnect.label}"
-        Text(title, color = colors.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-
-        if (definition.methods.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Sekund.theme.spacing)) {
-                for ((index, method) in definition.methods.withIndex()) {
-                    val label = methodName(method)
-                    if (index == methodIndex) Button(onClick = {}) { Text(label) }
-                    else OutlinedButton(onClick = { methodIndex = index }) { Text(label) }
-                }
+    // The title ("Connect …") is in the screen's top bar, and its back arrow leaves the form.
+    // With more than one way to sign in, the choice comes first, above the card.
+    if (definition.methods.size > 1) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((index, method) in definition.methods.withIndex()) {
+                SekundChip(label = methodName(method), selected = index == methodIndex, onClick = { methodIndex = index })
             }
         }
+    }
 
-        for (field in definition.fields) {
-            OutlinedTextField(
-                value = fieldValues[field.key] ?: "",
-                onValueChange = { value -> fieldValues[field.key] = value },
-                label = { Text(field.label) },
-                placeholder = { Text(field.placeholder ?: "") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        val method = definition.methods[methodIndex]
-        when (method) {
-            is AuthMethodDefinition.ApiKey, is AuthMethodDefinition.Bearer, is AuthMethodDefinition.Custom -> {
-                val help = keyHelp(method)
-                if (help != null) Text(help, color = colors.onBackground)
+    SekundCard {
+        Column(verticalArrangement = Arrangement.spacedBy(Sekund.theme.spacing)) {
+            for (field in definition.fields) {
                 OutlinedTextField(
-                    value = secret,
-                    onValueChange = { value -> secret = value },
-                    label = { Text(methodName(method)) },
+                    value = fieldValues[field.key] ?: "",
+                    onValueChange = { value -> fieldValues[field.key] = value },
+                    label = { Text(field.label) },
+                    placeholder = { Text(field.placeholder ?: "") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    shape = fieldShape,
+                    colors = sekundFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(enabled = !busy && secret.isNotBlank(), onClick = {
-                    attempt {
-                        auth.connectWithKey(definition.id, methodIndex, fieldValues.toMap(), secret, reconnect?.id)
-                        onDone()
-                    }
-                }) { Text("Connect") }
             }
 
-            is AuthMethodDefinition.OAuthDeviceCode -> {
-                val current = deviceSignIn
-                if (current == null) {
-                    if (method.client.mode != ClientMode.Fixed) {
-                        Text("Create an app in your ${definition.name} developer settings and enter its details.", color = colors.onBackground)
-                        OutlinedTextField(clientId, { value -> clientId = value }, label = { Text("Client ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(
-                            clientSecret, { value -> clientSecret = value }, label = { Text("Client secret") }, singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Button(enabled = !busy, onClick = {
+            val method = definition.methods[methodIndex]
+            when (method) {
+                is AuthMethodDefinition.ApiKey, is AuthMethodDefinition.Bearer, is AuthMethodDefinition.Custom -> {
+                    val help = keyHelp(method)
+                    if (help != null) Text(help, style = Sekund.type.body, color = colors.onCardMuted)
+                    OutlinedTextField(
+                        value = secret,
+                        onValueChange = { value -> secret = value },
+                        label = { Text(methodName(method)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = fieldShape,
+                        colors = sekundFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SekundButton(text = "Connect", enabled = !busy && secret.isNotBlank(), onClick = {
                         attempt {
-                            deviceSignIn = DeviceSignIn.start(
-                                registry = auth,
-                                alerts = alerts,
-                                providerId = definition.id,
-                                methodIndex = methodIndex,
-                                fields = fieldValues.toMap(),
-                                clientId = clientId.ifBlank { null },
-                                clientSecret = clientSecret.ifBlank { null },
-                                reconnect = reconnect?.id,
+                            auth.connectWithKey(definition.id, methodIndex, fieldValues.toMap(), secret, reconnect?.id)
+                            onDone()
+                        }
+                    })
+                }
+
+                is AuthMethodDefinition.OAuthDeviceCode -> {
+                    val current = deviceSignIn
+                    if (current == null) {
+                        if (method.client.mode != ClientMode.Fixed) {
+                            Text(
+                                "Create an app in your ${definition.name} developer settings and enter its details.",
+                                style = Sekund.type.body,
+                                color = colors.onCardMuted,
+                            )
+                            OutlinedTextField(
+                                value = clientId,
+                                onValueChange = { value -> clientId = value },
+                                label = { Text("Client ID") },
+                                singleLine = true,
+                                shape = fieldShape,
+                                colors = sekundFieldColors(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = clientSecret,
+                                onValueChange = { value -> clientSecret = value },
+                                label = { Text("Client secret") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                shape = fieldShape,
+                                colors = sekundFieldColors(),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                    }) { Text("Get a sign-in code") }
-                } else {
-                    DeviceCodeStatus(current, onDone = onDone)
+                        SekundButton(text = "Get a sign-in code", enabled = !busy, onClick = {
+                            attempt {
+                                deviceSignIn = DeviceSignIn.start(
+                                    registry = auth,
+                                    alerts = alerts,
+                                    providerId = definition.id,
+                                    methodIndex = methodIndex,
+                                    fields = fieldValues.toMap(),
+                                    clientId = clientId.ifBlank { null },
+                                    clientSecret = clientSecret.ifBlank { null },
+                                    reconnect = reconnect?.id,
+                                )
+                            }
+                        })
+                    } else {
+                        DeviceCodeStatus(current, onDone = onDone)
+                    }
+                }
+
+                is AuthMethodDefinition.OAuthAuthorizationCode -> {
+                    val current = serverSignIn
+                    // serverProviders is read so this updates when the server connects or goes away.
+                    val serverCanDoIt = definition.id in serverProviders && serverSignIns.canSignIn(definition.id, methodIndex)
+                    if (current != null) {
+                        ServerSignInProgress(current, onDone = onDone)
+                    } else if (serverCanDoIt) {
+                        Text("Sign in on your phone, through your Sekund server.", style = Sekund.type.body, color = colors.onCard)
+                        SekundButton(text = "Get a sign-in link", enabled = !busy, onClick = {
+                            attempt { serverSignIn = serverSignIns.start(definition.id, methodIndex, fieldValues.toMap(), reconnect?.id) }
+                        })
+                    } else {
+                        Text(
+                            "${definition.name} needs a web browser to sign in. Connect it from the Sekund companion app on your phone.",
+                            style = Sekund.type.body,
+                            color = colors.onCard,
+                        )
+                    }
                 }
             }
 
-            is AuthMethodDefinition.OAuthAuthorizationCode -> {
-                val current = serverSignIn
-                // serverProviders is read so this updates when the server connects or goes away.
-                val serverCanDoIt = definition.id in serverProviders && serverSignIns.canSignIn(definition.id, methodIndex)
-                if (current != null) {
-                    ServerSignInProgress(current, onDone = onDone)
-                } else if (serverCanDoIt) {
-                    Text("Sign in on your phone, through your Sekund server.", color = colors.onBackground)
-                    Button(enabled = !busy, onClick = {
-                        attempt { serverSignIn = serverSignIns.start(definition.id, methodIndex, fieldValues.toMap(), reconnect?.id) }
-                    }) { Text("Get a sign-in link") }
-                } else {
-                    Text(
-                        "${definition.name} needs a web browser to sign in. Connect it from the Sekund companion app on your phone.",
-                        color = colors.onBackground,
-                    )
-                }
-            }
+            val shownError = error
+            if (shownError != null) Text(shownError, style = Sekund.type.body, color = colors.error)
         }
-
-        val shownError = error
-        if (shownError != null) Text(shownError, color = colors.error)
-        TextButton(onClick = onDone) { Text("Back") }
     }
 }
 
@@ -201,16 +225,16 @@ private fun DeviceCodeStatus(signIn: DeviceSignIn, onDone: () -> Unit) {
     val colors = Sekund.theme.colors
     when (val current = status) {
         is DeviceSignInStatus.Waiting -> {
-            Text("On your phone or computer, go to", color = colors.onBackground)
-            Text(current.verificationUrl, color = colors.accent, fontSize = 22.sp)
-            Text("and enter", color = colors.onBackground)
-            Text(current.userCode, color = colors.onBackground, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            Text("On your phone or computer, go to", style = Sekund.type.body, color = colors.onCardMuted)
+            Text(current.verificationUrl, style = Sekund.type.title, color = colors.accent)
+            Text("and enter", style = Sekund.type.body, color = colors.onCardMuted)
+            Text(current.userCode, style = Sekund.type.display, color = colors.onCard)
         }
         is DeviceSignInStatus.Connected -> {
-            Text("Connected ${current.account.label}.", color = colors.onBackground)
-            Button(onClick = onDone) { Text("Done") }
+            Text("Connected ${current.account.label}.", style = Sekund.type.body, color = colors.onCard)
+            SekundButton(text = "Done", onClick = onDone)
         }
-        is DeviceSignInStatus.Failed -> Text(current.reason, color = colors.error)
+        is DeviceSignInStatus.Failed -> Text(current.reason, style = Sekund.type.body, color = colors.error)
     }
 }
 
@@ -221,14 +245,14 @@ private fun ServerSignInProgress(signIn: ServerSignIn, onDone: () -> Unit) {
     val colors = Sekund.theme.colors
     when (val current = status) {
         is ServerSignInStatus.Waiting -> {
-            Text("On your phone or computer, open", color = colors.onBackground)
-            Text(current.url, color = colors.accent, fontSize = 18.sp)
+            Text("On your phone or computer, open", style = Sekund.type.body, color = colors.onCardMuted)
+            Text(current.url, style = Sekund.type.title, color = colors.accent)
         }
         is ServerSignInStatus.Connected -> {
-            Text("Connected ${current.account.label}.", color = colors.onBackground)
-            Button(onClick = onDone) { Text("Done") }
+            Text("Connected ${current.account.label}.", style = Sekund.type.body, color = colors.onCard)
+            SekundButton(text = "Done", onClick = onDone)
         }
-        is ServerSignInStatus.Failed -> Text(current.reason, color = colors.error)
+        is ServerSignInStatus.Failed -> Text(current.reason, style = Sekund.type.body, color = colors.error)
     }
 }
 

@@ -1,18 +1,5 @@
 package uk.dnpk.sekund.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,16 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
-import uk.dnpk.sekund.runtime.AppGraph
 import uk.dnpk.sekund.protocol.config.AppConfig
+import uk.dnpk.sekund.runtime.AppGraph
 import uk.dnpk.sekund.runtime.instances.RunningInstance
 import uk.dnpk.sekund.ui.components.ErrorCard
-import uk.dnpk.sekund.ui.components.SekundCard
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /** Which page of the settings screen is showing. */
@@ -47,13 +30,14 @@ private sealed class SettingsPage {
  *
  * Every change is saved to config.json straight away (or when "Save" is pressed in an instance's form),
  * and the screen behind updates live.
+ *
+ * The back arrow goes up a page, and from the first page closes settings.
  */
 @Composable
 fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
     var page by remember { mutableStateOf<SettingsPage>(SettingsPage.Home) }
     var saveProblem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val colors = Sekund.theme.colors
 
     /** Applies [change] to the config and saves it. Shows why if it couldn't be saved. */
     val edit: (change: (AppConfig) -> AppConfig) -> Unit = { change ->
@@ -67,38 +51,37 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
             }
         }
     }
+    val goHome = { page = SettingsPage.Home }
 
-    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Sekund.theme.spacing * 2),
-            verticalArrangement = Arrangement.spacedBy(Sekund.theme.spacing),
-        ) {
-            val problem = saveProblem
-            if (problem != null) ErrorCard(title = "Couldn't save", message = problem)
+    val title = when (val current = page) {
+        SettingsPage.Home -> "Settings"
+        SettingsPage.Add -> "Add"
+        is SettingsPage.Edit -> current.instanceId
+    }
+    val onBack = if (page == SettingsPage.Home) onClose else goHome
 
-            when (val current = page) {
-                SettingsPage.Home -> SettingsHome(
-                    graph = graph,
-                    edit = edit,
-                    onAdd = { page = SettingsPage.Add },
-                    onEdit = { instanceId -> page = SettingsPage.Edit(instanceId) },
-                )
-                SettingsPage.Add -> AddInstancePage(
-                    graph = graph,
-                    edit = edit,
-                    onAdded = { instanceId -> page = SettingsPage.Edit(instanceId) },
-                    onBack = { page = SettingsPage.Home },
-                )
-                is SettingsPage.Edit -> InstanceEditor(
-                    graph = graph,
-                    instanceId = current.instanceId,
-                    edit = edit,
-                    onBack = { page = SettingsPage.Home },
-                )
-            }
-        }
-        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd)) {
-            Text("Close")
+    SettingsPageScaffold(title = title, onBack = onBack) {
+        val problem = saveProblem
+        if (problem != null) ErrorCard(title = "Couldn't save", message = problem)
+
+        when (val current = page) {
+            SettingsPage.Home -> SettingsHome(
+                graph = graph,
+                edit = edit,
+                onAdd = { page = SettingsPage.Add },
+                onEdit = { instanceId -> page = SettingsPage.Edit(instanceId) },
+            )
+            SettingsPage.Add -> AddInstancePage(
+                graph = graph,
+                edit = edit,
+                onAdded = { instanceId -> page = SettingsPage.Edit(instanceId) },
+            )
+            is SettingsPage.Edit -> InstanceEditor(
+                graph = graph,
+                instanceId = current.instanceId,
+                edit = edit,
+                onBack = goHome,
+            )
         }
     }
 }
@@ -116,7 +99,6 @@ private fun SettingsHome(
     val loadProblem by graph.config.loadProblem.collectAsState()
     val declarativeProblems by graph.declarative.problems.collectAsState()
 
-    PageTitle("Settings")
     val problem = loadProblem
     if (problem != null) ErrorCard(title = "config.json has a problem", message = problem)
     for (registryProblem in graph.registry.problems) {
@@ -126,56 +108,46 @@ private fun SettingsHome(
         ErrorCard(title = "Widget definition problem", message = definitionProblem)
     }
 
-    SectionTitle("General")
     GeneralSection(config = config, instances = instances, registry = graph.registry, edit = edit)
 
-    SectionTitle("Sekund server")
     val relayStatus by graph.relay.status.collectAsState()
     ServerSection(config = config, status = relayStatus, edit = edit)
 
-    SectionTitle("Layout")
     LayoutSection(config = config, instances = instances, registry = graph.registry, edit = edit)
 
-    SectionTitle("Widgets and sources")
-    for (instance in instances.values) {
-        InstanceRow(instance = instance, typeName = graph.registry.contribution(instance.config.type)?.name, onEdit = { onEdit(instance.id) })
+    SettingsGroup(title = "Widgets and sources") {
+        for ((index, instance) in instances.values.withIndex()) {
+            if (index > 0) RowDivider()
+            val typeName = graph.registry.contribution(instance.config.type)?.name ?: instance.config.type
+            val (status, statusColor) = instanceStatus(instance)
+            SettingsLinkRow(
+                title = instance.id,
+                subtitle = if (status == null) typeName else "$typeName · $status",
+                subtitleColor = statusColor,
+                onClick = { onEdit(instance.id) },
+            )
+        }
+        if (instances.isNotEmpty()) RowDivider()
+        SettingsLinkRow(title = "Add a widget or source…", onClick = onAdd)
     }
-    OutlinedButton(onClick = onAdd) { Text("Add…") }
 
-    SectionTitle("Files")
-    Text("Config folder: ${graph.paths.configDir}", color = Sekund.theme.colors.onBackground)
-    Text("Widget definitions: ${graph.paths.widgetsDir}", color = Sekund.theme.colors.onBackground)
-    Text("Logs: ${graph.paths.logDir}", color = Sekund.theme.colors.onBackground)
+    SettingsGroup(title = "Files") {
+        SettingsRow(title = "Config folder", subtitle = graph.paths.configDir.toString())
+        RowDivider()
+        SettingsRow(title = "Widget definitions", subtitle = graph.paths.widgetsDir.toString())
+        RowDivider()
+        SettingsRow(title = "Logs", subtitle = graph.paths.logDir.toString())
+    }
 }
 
+/** A short note about an instance that isn't happy, and the colour to show it in; nulls when all is well. */
 @Composable
-private fun InstanceRow(instance: RunningInstance, typeName: String?, onEdit: () -> Unit) {
+private fun instanceStatus(instance: RunningInstance): Pair<String?, Color?> {
     val colors = Sekund.theme.colors
-    SekundCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(instance.id, color = colors.onCard, fontWeight = FontWeight.Bold)
-                Text(typeName ?: instance.config.type, color = colors.onCardMuted)
-                when (instance) {
-                    is RunningInstance.Failed -> Text(instance.reason, color = colors.error)
-                    is RunningInstance.Ready -> {
-                        if (instance.issues.isNotEmpty()) {
-                            Text("${instance.issues.size} setting(s) need attention", color = colors.warning)
-                        }
-                    }
-                }
-            }
-            TextButton(onClick = onEdit) { Text("Edit") }
+    return when (instance) {
+        is RunningInstance.Failed -> Pair(instance.reason, colors.error)
+        is RunningInstance.Ready -> {
+            if (instance.issues.isEmpty()) Pair(null, null) else Pair("${instance.issues.size} setting(s) need attention", colors.warning)
         }
     }
-}
-
-@Composable
-internal fun PageTitle(text: String) {
-    Text(text, color = Sekund.theme.colors.onBackground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-}
-
-@Composable
-internal fun SectionTitle(text: String) {
-    Text(text, color = Sekund.theme.colors.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
 }

@@ -1,16 +1,9 @@
 package uk.dnpk.sekund.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import uk.dnpk.sekund.runtime.AppGraph
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.runtime.config.ConfigEdits
@@ -18,7 +11,6 @@ import uk.dnpk.sekund.protocol.config.InstanceConfig
 import uk.dnpk.sekund.sdk.plugin.Contribution
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
-import uk.dnpk.sekund.ui.components.SekundCard
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -32,35 +24,32 @@ internal fun AddInstancePage(
     graph: AppGraph,
     edit: ((AppConfig) -> AppConfig) -> Unit,
     onAdded: (instanceId: String) -> Unit,
-    onBack: () -> Unit,
 ) {
     val config by graph.config.config.collectAsState()
     val colors = Sekund.theme.colors
     val contributions = graph.registry.allContributions()
 
-    PageTitle("Add")
-    OutlinedButton(onClick = onBack) { Text("Back") }
-
     // Group by extension point, keeping the order in which points first appear.
     val points = contributions.map { contribution -> contribution.point }.distinct()
     for (point in points) {
-        SectionTitle(point.name)
-        for (contribution in contributions.filter { candidate -> candidate.point == point }) {
-            val unavailable = graph.registry.unavailableReason(contribution.type, graph.auth.providers.value.keys)
-            SekundCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(contribution.name, color = colors.onCard, fontWeight = FontWeight.Bold)
-                        val description = contribution.description
-                        if (description != null) Text(description, color = colors.onCardMuted)
-                        if (unavailable != null) Text(unavailable, color = colors.warning)
-                    }
-                    TextButton(onClick = {
+        SettingsGroup(title = point.name) {
+            val ofThisPoint = contributions.filter { candidate -> candidate.point == point }
+            for ((index, contribution) in ofThisPoint.withIndex()) {
+                if (index > 0) RowDivider()
+                val unavailable = graph.registry.unavailableReason(contribution.type, graph.auth.providers.value.keys)
+                SettingsRow(
+                    title = contribution.name,
+                    // A reason it can't work yet matters more than the description, so it wins.
+                    subtitle = unavailable ?: contribution.description,
+                    subtitleColor = if (unavailable != null) colors.warning else null,
+                    onClick = {
                         val id = ConfigEdits.newInstanceId(config, contribution.type)
                         val instance = InstanceConfig(id = id, type = contribution.type, settings = contribution.settings.defaults())
                         edit { current -> ConfigEdits.addInstance(current, instance, placementFor(contribution)) }
                         onAdded(id)
-                    }) { Text("Add") }
+                    },
+                ) {
+                    Text("Add", style = Sekund.type.body, color = colors.accent)
                 }
             }
         }

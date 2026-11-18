@@ -1,10 +1,9 @@
 package uk.dnpk.sekund.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.runtime.relay.RelayStatus
+import uk.dnpk.sekund.ui.components.SekundButton
+import uk.dnpk.sekund.ui.components.SekundButtonStyle
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -29,31 +30,36 @@ internal fun ServerSection(
     status: RelayStatus,
     edit: ((AppConfig) -> AppConfig) -> Unit,
 ) {
-    val colors = Sekund.theme.colors
+    val theme = Sekund.theme
     // What's typed, until Save; starts from (and resets to) what's saved.
     var typed by remember(config.server.url) { mutableStateOf(config.server.url ?: "") }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsGroup(title = "Sekund server", footer = describe(status)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = theme.cardPadding, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(theme.spacing),
+        ) {
             OutlinedTextField(
                 value = typed,
                 onValueChange = { text -> typed = text },
                 label = { Text("Server address") },
                 placeholder = { Text("https://sekund.example.org") },
                 singleLine = true,
+                shape = fieldShape,
+                colors = sekundFieldColors(),
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(
+            SekundButton(
+                text = "Save",
+                style = SekundButtonStyle.Tonal,
                 enabled = typed.trim() != (config.server.url ?: ""),
                 onClick = {
                     val url = typed.trim().trimEnd('/').ifEmpty { null }
                     edit { current -> current.copy(server = current.server.copy(url = url)) }
                 },
-            ) {
-                Text("Save")
-            }
+            )
         }
-        Text(describe(status), color = colors.onBackground, modifier = Modifier.fillMaxWidth())
     }
 }
 

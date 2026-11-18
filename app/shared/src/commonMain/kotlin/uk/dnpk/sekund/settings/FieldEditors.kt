@@ -1,6 +1,8 @@
 package uk.dnpk.sekund.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,13 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +28,8 @@ import uk.dnpk.sekund.protocol.settings.FieldDescriptor
 import uk.dnpk.sekund.protocol.settings.SettingsDefaults
 import uk.dnpk.sekund.protocol.settings.SettingsIssue
 import uk.dnpk.sekund.sdk.settings.ColorHex
+import uk.dnpk.sekund.ui.components.SekundButton
+import uk.dnpk.sekund.ui.components.SekundButtonStyle
 import uk.dnpk.sekund.ui.components.SekundCard
 import uk.dnpk.sekund.ui.theme.Sekund
 import kotlin.time.Duration
@@ -48,6 +47,8 @@ internal fun TextEditor(field: FieldDescriptor.Text, value: JsonObject, onChange
         supportingText = helpText(field),
         singleLine = !field.multiline,
         minLines = if (field.multiline) 3 else 1,
+        shape = fieldShape,
+        colors = sekundFieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -75,6 +76,8 @@ internal fun NumberEditor(field: FieldDescriptor.Number, value: JsonObject, onCh
         isError = problem != null,
         supportingText = messageOr(problem, field.description),
         singleLine = true,
+        shape = fieldShape,
+        colors = sekundFieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -91,13 +94,17 @@ private fun numberProblem(text: String, field: FieldDescriptor.Number): String? 
 @Composable
 internal fun ToggleEditor(field: FieldDescriptor.Toggle, value: JsonObject, onChange: (JsonObject) -> Unit) {
     val checked = JsonFields.toggle(value, field.key, field.default)
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    // Tapping anywhere on the line flips the switch, which is easier with a finger or a remote.
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { onChange(JsonFields.withToggle(value, field.key, !checked)) },
+    ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(labelOf(field), color = Sekund.theme.colors.onBackground)
+            Text(labelOf(field), style = Sekund.type.body, color = Sekund.theme.colors.onCard)
             val description = field.description
-            if (description != null) Text(description, color = Sekund.theme.colors.onBackground.copy(alpha = 0.7f))
+            if (description != null) Text(description, style = Sekund.type.caption, color = Sekund.theme.colors.onCardMuted)
         }
-        Switch(checked = checked, onCheckedChange = { on -> onChange(JsonFields.withToggle(value, field.key, on)) })
+        SekundSwitch(checked = checked, onChange = { on -> onChange(JsonFields.withToggle(value, field.key, on)) })
     }
 }
 
@@ -106,16 +113,16 @@ internal fun ToggleEditor(field: FieldDescriptor.Toggle, value: JsonObject, onCh
 @Composable
 internal fun ChoiceEditor(field: FieldDescriptor.Choice, value: JsonObject, onChange: (JsonObject) -> Unit) {
     val selected = JsonFields.text(value, field.key, field.default)
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldTitle(labelOf(field), field.description)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in field.options) {
                 // Stored values are matched ignoring case, the same way plugins decode them.
                 val isSelected = option.value.equals(selected, ignoreCase = true)
-                FilterChip(
+                SekundChip(
+                    label = option.label,
                     selected = isSelected,
                     onClick = { onChange(JsonFields.withText(value, field.key, option.value)) },
-                    label = { Text(option.label) },
                 )
             }
         }
@@ -140,6 +147,8 @@ internal fun DurationEditor(field: FieldDescriptor.Duration, value: JsonObject, 
         isError = problem != null,
         supportingText = messageOr(problem, field.description),
         singleLine = true,
+        shape = fieldShape,
+        colors = sekundFieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -171,10 +180,18 @@ internal fun ColorEditor(field: FieldDescriptor.Color, value: JsonObject, onChan
             isError = parsed == null,
             supportingText = messageOr(if (parsed == null) "Use #RRGGBB" else null, field.description),
             singleLine = true,
+            shape = fieldShape,
+            colors = sekundFieldColors(),
             modifier = Modifier.weight(1f),
         )
         if (parsed != null) {
-            Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(parsed))
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(fieldShape)
+                    .background(parsed)
+                    .border(1.dp, Sekund.theme.colors.outline, fieldShape),
+            )
         }
     }
 }
@@ -195,6 +212,8 @@ internal fun TextListEditor(field: FieldDescriptor.TextList, value: JsonObject, 
         label = { Text(labelOf(field)) },
         supportingText = messageOr("One per line", field.description),
         minLines = 3,
+        shape = fieldShape,
+        colors = sekundFieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -213,7 +232,7 @@ internal fun ObjectListEditor(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldTitle(labelOf(field), field.description)
         for ((index, item) in items.withIndex()) {
-            SekundCard {
+            SekundCard(elevated = true) {
                 Column {
                     SettingsForm(
                         descriptor = field.item,
@@ -223,15 +242,19 @@ internal fun ObjectListEditor(
                         issues = issues,
                         pathPrefix = "$path[$index]",
                     )
-                    TextButton(onClick = { onChange(JsonFields.withObjectList(value, field.key, removed(items, index))) }) {
-                        Text("Remove")
-                    }
+                    SekundButton(
+                        text = "Remove",
+                        style = SekundButtonStyle.Text,
+                        onClick = { onChange(JsonFields.withObjectList(value, field.key, removed(items, index))) },
+                    )
                 }
             }
         }
-        OutlinedButton(onClick = { onChange(JsonFields.withObjectList(value, field.key, items + SettingsDefaults.of(field.item))) }) {
-            Text("Add")
-        }
+        SekundButton(
+            text = "Add",
+            style = SekundButtonStyle.Tonal,
+            onClick = { onChange(JsonFields.withObjectList(value, field.key, items + SettingsDefaults.of(field.item))) },
+        )
     }
 }
 
@@ -240,22 +263,22 @@ internal fun ObjectListEditor(
 @Composable
 internal fun AccountEditor(field: FieldDescriptor.Account, value: JsonObject, onChange: (JsonObject) -> Unit, accounts: List<PickOption>) {
     val selected = JsonFields.optionalText(value, field.key)
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldTitle(labelOf(field), field.description)
         if (accounts.isEmpty()) {
-            Text("No ${field.provider} account is connected yet. Connect one in Accounts first.", color = Sekund.theme.colors.warning)
+            Text("No ${field.provider} account is connected yet. Connect one in Accounts first.", style = Sekund.type.caption, color = Sekund.theme.colors.warning)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (account in accounts) {
-                FilterChip(
+                SekundChip(
+                    label = account.label,
                     selected = account.id == selected,
                     onClick = { onChange(JsonFields.withOptionalText(value, field.key, account.id)) },
-                    label = { Text(account.label) },
                 )
             }
             if (selected != null && accounts.none { account -> account.id == selected }) {
                 // Saved, but that account has since been removed.
-                FilterChip(selected = true, onClick = {}, label = { Text("$selected (missing)") })
+                SekundChip(label = "$selected (missing)", selected = true, onClick = {})
             }
         }
     }
@@ -266,21 +289,21 @@ internal fun AccountEditor(field: FieldDescriptor.Account, value: JsonObject, on
 @Composable
 internal fun InstanceRefsEditor(field: FieldDescriptor.InstanceRefs, value: JsonObject, onChange: (JsonObject) -> Unit, instances: List<PickOption>) {
     val selected = JsonFields.textList(value, field.key, emptyList())
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldTitle(labelOf(field), field.description)
         if (instances.isEmpty()) {
-            Text("Nothing to choose yet: add one first.", color = Sekund.theme.colors.warning)
+            Text("Nothing to choose yet: add one first.", style = Sekund.type.caption, color = Sekund.theme.colors.warning)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (instance in instances) {
                 val isSelected = instance.id in selected
-                FilterChip(
+                SekundChip(
+                    label = instance.label,
                     selected = isSelected,
                     onClick = {
                         val updated = if (isSelected) selected - instance.id else selected + instance.id
                         onChange(JsonFields.withTextList(value, field.key, updated))
                     },
-                    label = { Text(instance.label) },
                 )
             }
         }
@@ -291,9 +314,11 @@ internal fun InstanceRefsEditor(field: FieldDescriptor.InstanceRefs, value: Json
 
 @Composable
 private fun FieldTitle(label: String, description: String?) {
-    Text(label, color = Sekund.theme.colors.onBackground, fontWeight = FontWeight.SemiBold)
-    if (description != null) {
-        Text(description, color = Sekund.theme.colors.onBackground.copy(alpha = 0.7f))
+    Column {
+        Text(label, style = Sekund.type.body, color = Sekund.theme.colors.onCard, fontWeight = FontWeight.SemiBold)
+        if (description != null) {
+            Text(description, style = Sekund.type.caption, color = Sekund.theme.colors.onCardMuted)
+        }
     }
 }
 

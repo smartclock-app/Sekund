@@ -1,19 +1,20 @@
 package uk.dnpk.sekund.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.serialization.json.JsonObject
 import uk.dnpk.sekund.runtime.AppGraph
@@ -23,6 +24,8 @@ import uk.dnpk.sekund.runtime.config.ConfigEdits
 import uk.dnpk.sekund.runtime.instances.RunningInstance
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
 import uk.dnpk.sekund.ui.components.ErrorCard
+import uk.dnpk.sekund.ui.components.SekundButton
+import uk.dnpk.sekund.ui.components.SekundButtonStyle
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -45,8 +48,8 @@ internal fun InstanceEditor(
 
     val saved = config.instances.firstOrNull { instance -> instance.id == instanceId }
     if (saved == null) {
-        Text("'$instanceId' no longer exists.", color = colors.onBackground)
-        OutlinedButton(onClick = onBack) { Text("Back") }
+        Text("'$instanceId' no longer exists.", style = Sekund.type.body, color = colors.onBackground)
+        SekundButton(text = "Back", onClick = onBack, style = SekundButtonStyle.Tonal)
         return
     }
 
@@ -57,57 +60,79 @@ internal fun InstanceEditor(
     var interval by remember(instanceId) { mutableStateOf(saved.refreshInterval ?: "") }
     var confirmDelete by remember(instanceId) { mutableStateOf(false) }
 
-    PageTitle(instanceId)
-    Text(contribution?.name ?: saved.type, color = colors.onBackground)
+    // The top bar shows the instance id; this says what kind of thing it is.
+    Text(contribution?.name ?: saved.type, style = Sekund.type.body, color = colors.onBackground.copy(alpha = 0.7f))
 
     val running = instances[instanceId]
     if (running is RunningInstance.Failed) {
         ErrorCard(title = "Not running", message = running.reason)
     }
 
-    if (contribution == null) {
-        Text("No installed plugin provides '${saved.type}', so its settings can't be shown.", color = colors.warning)
-    } else {
-        SettingsForm(
-            descriptor = contribution.settings.describe(),
-            value = draft,
-            onChange = { changed -> draft = changed },
-            choices = formChoices(accounts, instances, graph.registry),
-            issues = if (running is RunningInstance.Ready) running.issues else emptyList(),
-        )
+    SettingsGroup(title = "Settings") {
+        FormPadding {
+            if (contribution == null) {
+                Text("No installed plugin provides '${saved.type}', so its settings can't be shown.", color = colors.warning)
+            } else {
+                SettingsForm(
+                    descriptor = contribution.settings.describe(),
+                    value = draft,
+                    onChange = { changed -> draft = changed },
+                    choices = formChoices(accounts, instances, graph.registry),
+                    issues = if (running is RunningInstance.Ready) running.issues else emptyList(),
+                )
+            }
+        }
     }
 
     val intervalProblem = if (interval.isBlank()) null else durationProblem(interval, min = null)
-    OutlinedTextField(
-        value = interval,
-        onValueChange = { text -> interval = text },
-        label = { Text("Refresh every") },
-        placeholder = { Text("Plugin default") },
-        isError = intervalProblem != null,
-        supportingText = { Text(intervalProblem ?: "Leave empty for the plugin's default, e.g. 30m") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    SettingsGroup(title = "Updates") {
+        FormPadding {
+            OutlinedTextField(
+                value = interval,
+                onValueChange = { text -> interval = text },
+                label = { Text("Refresh every") },
+                placeholder = { Text("Plugin default") },
+                isError = intervalProblem != null,
+                supportingText = { Text(intervalProblem ?: "Leave empty for the plugin's default, e.g. 30m") },
+                singleLine = true,
+                shape = fieldShape,
+                colors = sekundFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(Sekund.theme.spacing)) {
-        Button(
+    Row(horizontalArrangement = Arrangement.spacedBy(Sekund.theme.spacing), verticalAlignment = Alignment.CenterVertically) {
+        SekundButton(
+            text = "Save",
             enabled = intervalProblem == null,
             onClick = {
                 val newInterval = if (interval.isBlank()) null else interval.trim()
                 edit { current -> ConfigEdits.setSettings(current, instanceId, draft, newInterval) }
                 onBack()
             },
-        ) { Text("Save") }
-        OutlinedButton(onClick = onBack) { Text("Cancel") }
+        )
+        SekundButton(text = "Cancel", onClick = onBack, style = SekundButtonStyle.Tonal)
+        Spacer(modifier = Modifier.weight(1f))
         if (confirmDelete) {
-            Button(onClick = {
-                edit { current -> ConfigEdits.removeInstance(current, instanceId) }
-                onBack()
-            }) { Text("Really delete") }
+            SekundButton(
+                text = "Really delete",
+                style = SekundButtonStyle.Tonal,
+                onClick = {
+                    edit { current -> ConfigEdits.removeInstance(current, instanceId) }
+                    onBack()
+                },
+            )
         } else {
-            TextButton(onClick = { confirmDelete = true }) { Text("Delete") }
+            SekundButton(text = "Delete", onClick = { confirmDelete = true }, style = SekundButtonStyle.Text)
         }
     }
+}
+
+/** Padding around a form inside a [SettingsGroup], whose card has none of its own. */
+@Composable
+private fun FormPadding(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth().padding(Sekund.theme.cardPadding)) { content() }
 }
 
 /** What the form's account and instance pickers can choose from. */

@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.runtime.config.ConfigEdits
@@ -19,7 +17,8 @@ import uk.dnpk.sekund.runtime.instances.RunningInstance
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
-import uk.dnpk.sekund.ui.components.SekundCard
+import uk.dnpk.sekund.ui.components.SekundButton
+import uk.dnpk.sekund.ui.components.SekundButtonStyle
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -47,37 +46,57 @@ private fun LocationEditor(
     registry: PluginRegistry,
     edit: ((AppConfig) -> AppConfig) -> Unit,
 ) {
-    val colors = Sekund.theme.colors
+    val theme = Sekund.theme
     val placed = ConfigEdits.idsAt(config.layout, location)
+    val placeable = instances.values.filter { instance ->
+        val contribution = registry.contribution(instance.config.type)
+        contribution != null &&
+            contribution.point == ExtensionPoints.Widgets &&
+            location in contribution.widgetLocations &&
+            instance.id !in placed
+    }
 
-    SekundCard {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(locationName(location), color = colors.onCard, fontWeight = FontWeight.Bold)
-            if (placed.isEmpty()) Text("Nothing here yet.", color = colors.onCardMuted)
+    SettingsGroup(title = "Layout: ${locationName(location)}") {
+        if (placed.isEmpty()) SettingsRow(title = "Nothing here yet.")
 
-            for ((index, instanceId) in placed.withIndex()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(instanceId, color = colors.onCard, modifier = Modifier.weight(1f))
-                    TextButton(enabled = index > 0, onClick = { edit { current -> ConfigEdits.move(current, location, instanceId, -1) } }) { Text("Up") }
-                    TextButton(enabled = index < placed.size - 1, onClick = { edit { current -> ConfigEdits.move(current, location, instanceId, 1) } }) { Text("Down") }
-                    TextButton(onClick = { edit { current -> ConfigEdits.removeFromLayout(current, location, instanceId) } }) { Text("Remove") }
+        for ((index, instanceId) in placed.withIndex()) {
+            if (index > 0) RowDivider()
+            SettingsRow(title = instanceId) {
+                Row {
+                    SekundButton(
+                        text = "Up",
+                        style = SekundButtonStyle.Text,
+                        enabled = index > 0,
+                        onClick = { edit { current -> ConfigEdits.move(current, location, instanceId, -1) } },
+                    )
+                    SekundButton(
+                        text = "Down",
+                        style = SekundButtonStyle.Text,
+                        enabled = index < placed.size - 1,
+                        onClick = { edit { current -> ConfigEdits.move(current, location, instanceId, 1) } },
+                    )
+                    SekundButton(
+                        text = "Remove",
+                        style = SekundButtonStyle.Text,
+                        onClick = { edit { current -> ConfigEdits.removeFromLayout(current, location, instanceId) } },
+                    )
                 }
             }
+        }
 
-            val placeable = instances.values.filter { instance ->
-                val contribution = registry.contribution(instance.config.type)
-                contribution != null &&
-                    contribution.point == ExtensionPoints.Widgets &&
-                    location in contribution.widgetLocations &&
-                    instance.id !in placed
-            }
-            if (placeable.isNotEmpty()) {
-                Text("Add to the ${locationName(location).lowercase()}:", color = colors.onCardMuted)
+        if (placeable.isNotEmpty()) {
+            RowDivider()
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = theme.cardPadding, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Add to the ${locationName(location).lowercase()}", style = Sekund.type.caption, color = theme.colors.onCardMuted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (instance in placeable) {
-                        AssistChip(
+                        SekundChip(
+                            label = "+ ${instance.id}",
+                            selected = false,
                             onClick = { edit { current -> ConfigEdits.addToLayout(current, location, instance.id) } },
-                            label = { Text(instance.id) },
                         )
                     }
                 }
