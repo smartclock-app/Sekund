@@ -50,6 +50,9 @@ import uk.dnpk.sekund.ui.theme.Sekund
 class SlideshowFace(private val context: InstanceContext<SlideshowSettings>) : ClockFace, HasActions {
     private val player = SlideshowPlayer(context)
 
+    /** Photos fill the whole main panel, edge to edge, with its rounded corners. */
+    override val fillsPanel: Boolean = true
+
     override val actions = listOf(PluginAction("skip", "Show the next photo") { player.skip() })
 
     @Composable
@@ -57,8 +60,10 @@ class SlideshowFace(private val context: InstanceContext<SlideshowSettings>) : C
         val shown by player.shown.collectAsState()
         val problem by player.problem.collectAsState()
         val picture = decoded(shown)
+        val colors = Sekund.theme.colors
 
-        BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFF1A1A1A))) {
+        // Until the first photo arrives the panel's own tint shows through.
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             // Crossfade ≈ a CSS opacity transition between the old and new photo.
             Crossfade(targetState = picture, animationSpec = tween(durationMillis = 1200)) { image ->
                 if (image != null) {
@@ -68,7 +73,7 @@ class SlideshowFace(private val context: InstanceContext<SlideshowSettings>) : C
 
             val note = problem
             if (picture == null && note != null) {
-                Text(note, color = Color(0xFFBBBBBB), modifier = Modifier.align(Alignment.Center).padding(maxWidth * 0.05f))
+                Text(note, style = Sekund.type.body, color = colors.onCardMuted, modifier = Modifier.align(Alignment.Center).padding(maxWidth * 0.05f))
             }
 
             TimeOverlay(width = maxWidth, modifier = Modifier.align(Alignment.BottomCenter))
@@ -94,7 +99,7 @@ class SlideshowFace(private val context: InstanceContext<SlideshowSettings>) : C
         return state.value
     }
 
-    /** The time and date, white on a gradient that fades from black at the bottom to clear. */
+    /** The time and date in the photo text colour, on the photo scrim gradient fading up to clear. */
     @Composable
     private fun TimeOverlay(width: Dp, modifier: Modifier) {
         val preferences by context.time.preferences.collectAsState()
@@ -102,20 +107,26 @@ class SlideshowFace(private val context: InstanceContext<SlideshowSettings>) : C
         val now by nowFlow.collectAsState()
         val clock = TimeFormat.clock(now, preferences)
         val date = TimeFormat.longDate(now.date)
-        val scale = Sekund.theme.clockScale
+        val theme = Sekund.theme
+        val scale = theme.clockScale
+        val onPhoto = theme.colors.onPhoto
+        val scrim = theme.colors.photoScrim
 
-        val gradient = Brush.verticalGradient(listOf(Color.Transparent, Color(0x9B000000), Color.Black))
+        // Clear at the top, the scrim in the middle, and a bit darker at the very bottom.
+        val gradient = Brush.verticalGradient(
+            listOf(Color.Transparent, scrim, scrim.copy(alpha = (scrim.alpha * 1.4f).coerceAtMost(1f))),
+        )
         Column(
             modifier = modifier.fillMaxWidth().background(gradient).padding(top = width * 0.08f, bottom = width * 0.04f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(clock.hoursAndMinutes, fontSize = textSize(width * 0.2f * scale), fontFamily = FontFamily.Monospace, color = Color.White)
+                Text(clock.hoursAndMinutes, fontSize = textSize(width * 0.2f * scale), fontFamily = FontFamily.Monospace, color = onPhoto)
                 Column(modifier = Modifier.padding(start = width * 0.02f), verticalArrangement = Arrangement.Center) {
                     val seconds = clock.seconds
-                    if (seconds != null) Text(seconds, fontSize = textSize(width * 0.07f * scale), fontFamily = FontFamily.Monospace, color = Color.White)
+                    if (seconds != null) Text(seconds, fontSize = textSize(width * 0.07f * scale), fontFamily = FontFamily.Monospace, color = onPhoto)
                     val amPm = clock.amPm
-                    if (amPm != null) Text(amPm, fontSize = textSize(width * 0.07f * scale), fontFamily = FontFamily.Monospace, color = Color.White)
+                    if (amPm != null) Text(amPm, fontSize = textSize(width * 0.07f * scale), fontFamily = FontFamily.Monospace, color = onPhoto)
                 }
             }
             val dateText = buildAnnotatedString {
@@ -124,7 +135,7 @@ class SlideshowFace(private val context: InstanceContext<SlideshowSettings>) : C
                 append(" ${date.month} ${date.year}")
             }
             Box(modifier = Modifier.padding(top = width * 0.01f)) {
-                Text(dateText, fontSize = textSize(width * 0.045f * scale), color = Color.White)
+                Text(dateText, fontSize = textSize(width * 0.045f * scale), color = onPhoto)
             }
         }
     }

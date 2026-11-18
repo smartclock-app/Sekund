@@ -9,6 +9,14 @@ import androidx.compose.runtime.Composable
  * so the main zone is never empty. Read the time from `context.time`.
  */
 interface ClockFace {
+    /**
+     * True for a face that should fill the whole main panel, edge to edge, behind any main-zone
+     * widgets (e.g. a photo slideshow). False (the default) puts it in the panel's padded
+     * bottom-left corner, like the digital clock.
+     */
+    val fillsPanel: Boolean
+        get() = false
+
     @Composable
     fun Content()
 }
