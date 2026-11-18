@@ -120,7 +120,8 @@ class CalendarWidget(private val context: InstanceContext<CalendarSettings>) : W
                 SekundCard(header = { CardHeader(group.title, icon = SekundIcons.Calendar) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (event in group.events) {
-                            EventRow(event, EventTimeText.describe(event, now.date, preferences))
+                            val isToday = event.start.date <= now.date && event.end >= now
+                            EventRow(event, EventTimeText.describe(event, now.date, preferences), isToday)
                         }
                     }
                 }

@@ -34,6 +34,7 @@ import uk.dnpk.sekund.ui.theme.Sekund
  * ```
  *
  * @param subtitle an optional second, muted line.
+ * @param subtitleColor colours the subtitle instead of the muted text colour, e.g. to highlight today.
  * @param trailingText optional muted text on the right, e.g. a time.
  * @param leadingColor draws a thin coloured bar on the left (e.g. the calendar's colour).
  * @param leadingIcon draws an icon on the left instead; ignored if [leadingColor] is set.
@@ -44,6 +45,7 @@ fun ListRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleColor: Color? = null,
     trailingText: String? = null,
     leadingColor: Color? = null,
     leadingIcon: ImageVector? = null,
@@ -82,7 +84,7 @@ fun ListRow(
                 Text(
                     subtitle,
                     style = Sekund.type.caption,
-                    color = colors.onCardMuted,
+                    color = subtitleColor ?: colors.onCardMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

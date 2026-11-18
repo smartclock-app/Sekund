@@ -40,6 +40,7 @@ import uk.dnpk.sekund.sdk.actions.HasActions
 import uk.dnpk.sekund.sdk.actions.PluginAction
 import uk.dnpk.sekund.sdk.clock.ClockFace
 import uk.dnpk.sekund.sdk.context.InstanceContext
+import uk.dnpk.sekund.sdk.theme.pluginToken
 import uk.dnpk.sekund.sdk.time.TimeFormat
 import uk.dnpk.sekund.ui.theme.Sekund
 
@@ -110,7 +111,10 @@ class SlideshowFace(private val context: InstanceContext<SlideshowSettings>) : C
         val theme = Sekund.theme
         val scale = theme.clockScale
         val onPhoto = theme.colors.onPhoto
-        val scrim = theme.colors.photoScrim
+        // The theme's photo scrim, made stronger or weaker by the slideshow's own token.
+        val strength = Sekund.pluginToken(SlideshowTokens.ScrimStrength) / 100f
+        val baseScrim = theme.colors.photoScrim
+        val scrim = baseScrim.copy(alpha = (baseScrim.alpha * strength).coerceAtMost(1f))
 
         // Clear at the top, the scrim in the middle, and a bit darker at the very bottom.
         val gradient = Brush.verticalGradient(

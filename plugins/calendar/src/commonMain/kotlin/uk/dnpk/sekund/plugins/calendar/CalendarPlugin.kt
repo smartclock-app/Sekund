@@ -36,5 +36,6 @@ object CalendarPlugin : SekundPlugin {
                 create = { context -> CalendarWidget(context) },
             ),
         )
+        registrar.themeTokens(CalendarTokens.all)
     }
 }

@@ -32,5 +32,6 @@ object SlideshowPlugin : SekundPlugin {
                 create = { context -> SlideshowFace(context) },
             ),
         )
+        registrar.themeTokens(SlideshowTokens.all)
     }
 }
