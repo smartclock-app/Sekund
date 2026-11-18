@@ -47,6 +47,7 @@ import uk.dnpk.sekund.protocol.api.PairConfirm
 import uk.dnpk.sekund.protocol.api.PairRequest
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.protocol.config.LayoutConfig
+import uk.dnpk.sekund.protocol.config.ThemeConfig
 import uk.dnpk.sekund.runtime.config.etagOf
 
 private val log = Logger.withTag("DeviceApi")
@@ -115,6 +116,19 @@ private fun Route.authenticatedRoutes(api: DeviceApi) {
     patch("/config") {
         val ifMatch = requireIfMatch(call)
         val saved = api.patchConfig(ifMatch, call.receive<JsonElement>())
+        call.response.header(HttpHeaders.ETag, quoted(saved.etag))
+        call.respond(saved)
+    }
+
+    // The theme section of the config, with the same ETag as /config.
+    get("/theme") {
+        val (state, etag) = api.theme()
+        call.response.header(HttpHeaders.ETag, quoted(etag))
+        call.respond(state)
+    }
+    put("/theme") {
+        val ifMatch = requireIfMatch(call)
+        val saved = api.replaceTheme(ifMatch, call.receive<ThemeConfig>())
         call.response.header(HttpHeaders.ETag, quoted(saved.etag))
         call.respond(saved)
     }
@@ -246,7 +260,7 @@ private fun ifMatchOf(call: ApplicationCall): String? {
 /** Replacing the whole config without saying which version you started from is refused (HTTP 428). */
 private fun requireIfMatch(call: ApplicationCall): String? {
     if (call.request.header(HttpHeaders.IfMatch) == null) {
-        throw ApiProblem(428, "precondition_required", "Send If-Match with the ETag from GET /v1/config (or * to overwrite anyway)")
+        throw ApiProblem(428, "precondition_required", "Send If-Match with the ETag from GET /v1/config or /v1/theme (or * to overwrite anyway)")
     }
     return ifMatchOf(call)
 }

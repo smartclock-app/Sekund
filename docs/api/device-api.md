@@ -103,9 +103,12 @@ the whole settings UI from this**, so new plugins and declarative widgets need n
               "locations": ["main", "sidebar"], "settings": { "fields": [ /* FieldDescriptor */ ] },
               "unavailable": null }],
   "extensionPoints": [{ "id": "widget", "name": "Widgets" }, { "id": "clockFace", "name": "Clock faces" }, ...],
-  "problems": ["widgets/broken.widget.json: view A widget needs a view"]
+  "problems": ["widgets/broken.widget.json: view A widget needs a view"],
+  "theme": { "general": { "fields": [...] }, "light": { "fields": [...] }, "dark": { "fields": [...] }, "shared": { "fields": [...] } }
 }
 ```
+
+`theme` is the Appearance settings as forms; see [Theme](#theme).
 
 ### Settings forms (`SettingsDescriptor`)
 
@@ -139,7 +142,8 @@ Invalid values never break anything: the device falls back to the default and re
   "layout": { "main": ["weather"], "sidebar": ["calendar"] },
   "instances": [{ "id": "weather", "type": "weather", "settings": { ... }, "refreshInterval": "30m" }],
   "api": { "enabled": true, "port": 8080, "deviceName": "Kitchen" },
-  "server": { "url": "https://sekund.example.org" }   // the optional Sekund server; null for none
+  "server": { "url": "https://sekund.example.org" },  // the optional Sekund server; null for none
+  "theme": { "mode": "light", "darkFrom": "22:00", "darkUntil": "07:00", "overrides": {} }  // see Theme
 }
 ```
 
@@ -165,6 +169,46 @@ device; nothing restarts except the instances whose settings changed. `api` chan
 | `POST /v1/instances` | `{type, id?, settings?, refreshInterval?, location?}` → `201` + the new `InstanceConfig`. Missing settings take defaults; `location` (`"main"`/`"sidebar"`) places a widget at the end of that zone. |
 | `PUT /v1/instances/{id}` | `{settings, refreshInterval?}` → `ConfigSaved` |
 | `DELETE /v1/instances/{id}` | → `ConfigSaved`; also removes it from the layout |
+
+### Theme
+
+Light or dark mode, the Auto schedule, and design-token changes live in config.json's `theme`:
+
+```jsonc
+"theme": {
+  "mode": "auto",                 // "light" (default), "dark", or "auto" = dark from darkFrom until darkUntil
+  "darkFrom": "22:00",            // 24-hour "HH:MM"; darkUntil may be earlier (= dark overnight)
+  "darkUntil": "07:00",
+  "overrides": {
+    "light": { "accent": "#0A84FF" },                                   // light mode only
+    "dark": { "accent": "#5AC8FA", "calendar.todayColor": "#FF9F0A" },  // dark mode only
+    "cardRadius": 20,                                                   // anything else: both modes
+    "fontScale": 1.25
+  }
+}
+```
+
+| Route | Body → answer |
+|---|---|
+| `GET /v1/theme` | → `ThemeState`: `{theme, isDark, issues: [{path, message}]}`, with the config's `ETag` |
+| `PUT /v1/theme` | a whole `theme` object → `ThemeSaved`: `{etag, isDark, issues}`. **`If-Match` required** (the same ETag as `/v1/config`). |
+
+Bad values are saved as sent and reported in `issues` (paths inside `theme`, e.g. `"overrides.dark.card"`);
+the device uses the built-in value until they're fixed. Mode switches publish no API event of their own;
+`configChanged` covers edits, and Auto switches happen on the device's clock.
+
+**Tokens.** The forms in `GET /v1/catalog`'s `theme` list every token with its label and default:
+`general` (mode, schedule), `light` and `dark` (`overrides.light` / `overrides.dark`, with each mode's
+defaults), `shared` (keys directly in `overrides`). Only write values that differ from the default.
+
+| Token | Kind | Notes |
+|---|---|---|
+| `background`, `onBackground`, `surfaceTint`, `card`, `cardElevated`, `onCard`, `onCardMuted`, `outline`, `accent`, `onAccent`, `success`, `warning`, `error`, `scrim`, `onPhoto`, `photoScrim`, `focusRing` | colour | `"#RRGGBB"` or `"#AARRGGBB"` |
+| `cardRadius`, `cardPadding`, `spacing`, `panelRadius`, `cardShadow` | number (dp) | 0–64 (`panelRadius` 0–96, `cardShadow` 0–32) |
+| `clockScale`, `fontScale` | number | 0.5–3; a number or a string like `"1.25"` |
+| `<pluginId>.<name>` | colour or whole number | declared by plugins, e.g. `calendar.todayColor`, `slideshow.scrimStrength` (0–200 %) |
+
+Any token can go at any level; a mode's own value wins over one set for both.
 
 ## Declarative widgets and auth providers
 
@@ -304,5 +348,4 @@ is out of scope here.
 ## Not yet available
 
 - Scoped (limited) tokens: every paired client can do everything.
-- `PUT /v1/theme` and theme tokens.
 - `sekund://` deep links on the device.

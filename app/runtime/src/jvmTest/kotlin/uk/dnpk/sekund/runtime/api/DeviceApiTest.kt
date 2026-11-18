@@ -23,6 +23,9 @@ import uk.dnpk.sekund.protocol.api.DeviceEvent
 import uk.dnpk.sekund.protocol.api.DeviceInfo
 import uk.dnpk.sekund.protocol.api.InstanceStatus
 import uk.dnpk.sekund.protocol.api.PairStarted
+import uk.dnpk.sekund.protocol.api.ThemeSaved
+import uk.dnpk.sekund.protocol.api.ThemeState
+import uk.dnpk.sekund.protocol.config.ThemeMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -107,6 +110,46 @@ class DeviceApiTest {
             jsonBody("""{ "orientation": "landscape" }""")
         }
         assertEquals(HttpStatusCode.PreconditionFailed, stale.status)
+    }
+
+    @Test
+    fun themeChangesNeedTheCurrentEtagAndReportBadValues() = testApplication {
+        application { deviceApiModule(graph.api) }
+        val pairing = pair(client, graph)
+        val read = client.get("/v1/theme") { signedIn(pairing) }
+        val etag = read.headers[HttpHeaders.ETag]!!
+        val state = SekundJson.decodeFromString(ThemeState.serializer(), read.bodyAsText())
+        assertEquals(ThemeMode.Light, state.theme.mode)
+        assertEquals(false, state.isDark)
+
+        val body = """{ "mode": "dark", "overrides": { "dark": { "accent": "#FF0000", "card": "grey" } } }"""
+        val withoutEtag = client.put("/v1/theme") {
+            signedIn(pairing)
+            jsonBody(body)
+        }
+        assertEquals(HttpStatusCode.PreconditionRequired, withoutEtag.status)
+
+        val saved = client.put("/v1/theme") {
+            signedIn(pairing)
+            header(HttpHeaders.IfMatch, etag)
+            jsonBody(body)
+        }
+        assertEquals(HttpStatusCode.OK, saved.status)
+        val answer = SekundJson.decodeFromString(ThemeSaved.serializer(), saved.bodyAsText())
+        assertTrue(answer.isDark)
+        assertEquals(listOf("overrides.dark.card"), answer.issues.map { issue -> issue.path })
+        assertEquals(ThemeMode.Dark, graph.config.config.value.theme.mode)
+        assertEquals("\"${answer.etag}\"", saved.headers[HttpHeaders.ETag])
+
+        val stale = client.put("/v1/theme") {
+            signedIn(pairing)
+            header(HttpHeaders.IfMatch, etag)
+            jsonBody("""{ "mode": "light" }""")
+        }
+        assertEquals(HttpStatusCode.PreconditionFailed, stale.status)
+
+        val catalog = SekundJson.decodeFromString(Catalog.serializer(), client.get("/v1/catalog") { signedIn(pairing) }.bodyAsText())
+        assertTrue(catalog.theme.dark.fields.any { field -> field.key == "accent" })
     }
 
     @Test

@@ -108,6 +108,12 @@ class QuoteWidget(private val context: InstanceContext<QuoteSettings>) : Widget 
   Sekund cancels it with the instance.
 - **Draw with Sekund's components and tokens** (`SekundCard`, `ErrorCard`, `Sekund.theme.colors...`) so the
   widget matches the rest of the screen. `QuoteCard` is in [`QuoteWidget.kt`](../../plugins/example/src/commonMain/kotlin/uk/dnpk/sekund/plugins/example/QuoteWidget.kt).
+  The colours follow light/dark mode by themselves.
+- **Your own theme tokens.** If people may want to change one of your colours or sizes, declare it as a
+  `ColorToken` / `NumberToken` (`uk.dnpk.sekund.sdk.theme`) named `"<plugin id>.<name>"` with light and
+  dark defaults, register it with `registrar.themeTokens(listOf(...))` in `register`, and read it with
+  `Sekund.pluginToken(token)`. It then appears in Settings → Appearance and the companion. See
+  `CalendarTokens.kt` for an example. (Listen for the `ThemeChanged` event only if you draw outside Compose.)
 
 ### 4. The plugin object
 

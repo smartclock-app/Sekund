@@ -5,6 +5,7 @@ import uk.dnpk.sekund.protocol.api.Catalog
 import uk.dnpk.sekund.protocol.api.CatalogExtensionPoint
 import uk.dnpk.sekund.protocol.api.CatalogPlugin
 import uk.dnpk.sekund.protocol.api.CatalogType
+import uk.dnpk.sekund.protocol.settings.ThemeDescriptor
 import uk.dnpk.sekund.runtime.auth.AuthRegistry
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoint
@@ -13,7 +14,7 @@ import uk.dnpk.sekund.sdk.widget.WidgetLocation
 
 /** Builds the `GET /v1/catalog` answer from the installed plugins and the auth registry. */
 object CatalogBuilder {
-    fun build(registry: PluginRegistry, auth: AuthRegistry, problems: List<String>): Catalog {
+    fun build(registry: PluginRegistry, auth: AuthRegistry, problems: List<String>, theme: ThemeDescriptor): Catalog {
         val installedProviders = auth.providers.value.keys
         val accounts = auth.accounts.value
 
@@ -56,6 +57,7 @@ object CatalogBuilder {
             types = types,
             extensionPoints = points.values.map { point -> CatalogExtensionPoint(point.id, point.name) },
             problems = registry.problems + problems,
+            theme = theme,
         )
     }
 

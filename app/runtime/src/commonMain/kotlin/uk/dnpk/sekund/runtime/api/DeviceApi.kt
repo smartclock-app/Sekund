@@ -15,16 +15,21 @@ import uk.dnpk.sekund.protocol.api.InstanceStatus
 import uk.dnpk.sekund.protocol.api.InstanceUpdate
 import uk.dnpk.sekund.protocol.api.LegacyImportReport
 import uk.dnpk.sekund.protocol.api.NewInstance
+import uk.dnpk.sekund.protocol.api.ThemeSaved
+import uk.dnpk.sekund.protocol.api.ThemeState
 import uk.dnpk.sekund.protocol.auth.AuthProviderDefinition
 import uk.dnpk.sekund.protocol.auth.DefinitionIssue
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.protocol.config.InstanceConfig
 import uk.dnpk.sekund.protocol.config.LayoutConfig
+import uk.dnpk.sekund.protocol.config.ThemeConfig
 import uk.dnpk.sekund.protocol.declarative.DefinitionKind
 import uk.dnpk.sekund.runtime.AppGraph
 import uk.dnpk.sekund.runtime.config.ConditionalUpdate
 import uk.dnpk.sekund.runtime.config.ConfigEdits
 import uk.dnpk.sekund.runtime.config.JsonMergePatch
+import uk.dnpk.sekund.runtime.config.etagOf
+import uk.dnpk.sekund.runtime.theme.ThemeResolver
 import uk.dnpk.sekund.runtime.auth.randomUrlSafe
 import uk.dnpk.sekund.runtime.instances.RunningInstance
 
@@ -71,6 +76,7 @@ class DeviceApi(
         registry = graph.registry,
         auth = graph.auth,
         problems = graph.declarative.problems.value + graph.authProviderFiles.problems.value,
+        theme = graph.theme.descriptor(),
     )
 
     // ---- Config ---------------------------------------------------------------------------------
@@ -88,6 +94,26 @@ class DeviceApi(
         } catch (error: IllegalArgumentException) {
             throw ApiProblem(422, "invalid", "The patched config isn't valid: ${error.message}")
         }
+    }
+
+    // ---- Theme ----------------------------------------------------------------------------------
+
+    /** The theme section, with the whole config's ETag (`GET /v1/theme`). */
+    fun theme(): Pair<ThemeState, String> {
+        val config = graph.config.config.value
+        val state = ThemeState(theme = config.theme, isDark = graph.theme.isDark.value, issues = graph.theme.issues.value)
+        return Pair(state, etagOf(config))
+    }
+
+    /**
+     * Replaces the theme section (`PUT /v1/theme`). Bad values are saved as sent (so they can be fixed
+     * later) and reported in the answer; the screen uses the built-in value for each meanwhile.
+     */
+    suspend fun replaceTheme(ifMatch: String?, theme: ThemeConfig): ThemeSaved {
+        val saved = save(ifMatch) { current -> current.copy(theme = theme) }
+        // Worked out here rather than read from graph.theme, which catches up a moment later.
+        val resolved = ThemeResolver.resolve(theme, graph.time.everyMinute.value.time, graph.registry.themeTokens())
+        return ThemeSaved(etag = saved.etag, isDark = resolved.isDark, issues = resolved.issues)
     }
 
     suspend fun addInstance(request: NewInstance): InstanceConfig {

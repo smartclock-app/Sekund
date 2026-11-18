@@ -3,12 +3,15 @@ package uk.dnpk.sekund.protocol.api
 import kotlinx.serialization.Serializable
 import uk.dnpk.sekund.protocol.plugin.PluginManifest
 import uk.dnpk.sekund.protocol.settings.SettingsDescriptor
+import uk.dnpk.sekund.protocol.settings.ThemeDescriptor
 
 /**
  * `GET /v1/catalog`: everything that can be configured, with the settings forms to do it. A companion
  * renders its whole settings UI from this, without knowing any plugin in advance.
  *
  * @property problems plugins or definitions that couldn't be loaded, and why.
+ * @property theme the Appearance settings as forms (for `PUT /v1/theme`). Plugins' own theme tokens
+ *   are in its `light` and `dark` parts, named `"<plugin id>.<token>"`.
  */
 @Serializable
 data class Catalog(
@@ -16,6 +19,7 @@ data class Catalog(
     val types: List<CatalogType>,
     val extensionPoints: List<CatalogExtensionPoint>,
     val problems: List<String>,
+    val theme: ThemeDescriptor,
 )
 
 /**
