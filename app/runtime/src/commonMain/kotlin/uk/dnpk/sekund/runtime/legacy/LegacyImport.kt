@@ -51,7 +51,7 @@ class LegacyImport(
         val timestamp = clock.now().toString().replace(':', '-')
         fileSystem.atomicMove(paths.configFile, Path(paths.backupDir, "legacy-config-$timestamp.json"))
 
-        val plan = LegacyImporter.plan(old)
+        val plan = withOldStyles(LegacyImporter.plan(old))
         createAccounts(plan)
         for (note in plan.notes) log.w { "Import: $note" }
         return plan.config
@@ -65,7 +65,7 @@ class LegacyImport(
      */
     suspend fun importText(text: String): LegacyImportReport {
         val old = parseLegacy(text) ?: throw IllegalArgumentException("That isn't a config.json from the old Sekund app")
-        val plan = LegacyImporter.plan(old)
+        val plan = withOldStyles(LegacyImporter.plan(old))
         createAccounts(plan)
         config.backup()
         val etag = when (val saved = config.updateIfMatch(ifMatch = null) { plan.config }) {
@@ -78,6 +78,22 @@ class LegacyImport(
             accounts = plan.accounts.map { account -> account.id },
             notes = plan.notes,
             etag = etag,
+        )
+    }
+
+    /**
+     * The old app kept its style changes (CSS variables) in `variables.css` next to config.json. If
+     * that file is in the config folder, its changes become `theme.overrides` (see [LegacyCssVariables]).
+     */
+    private fun withOldStyles(plan: LegacyImportPlan): LegacyImportPlan {
+        val file = Path(paths.configDir, OLD_STYLES_FILE)
+        if (!fileSystem.exists(file)) return plan
+        val css = fileSystem.source(file).buffered().use { source -> source.readString() }
+        val imported = LegacyCssVariables.import(css)
+        log.i { "Imported style changes from the old $OLD_STYLES_FILE" }
+        return plan.copy(
+            config = plan.config.copy(theme = imported.theme),
+            notes = plan.notes + imported.notes,
         )
     }
 
@@ -122,3 +138,6 @@ class LegacyImport(
         return json as JsonObject
     }
 }
+
+/** The old app's CSS-variable overrides, in its config folder. */
+private const val OLD_STYLES_FILE = "variables.css"

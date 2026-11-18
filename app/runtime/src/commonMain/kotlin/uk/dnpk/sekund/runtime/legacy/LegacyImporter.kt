@@ -25,6 +25,8 @@ import kotlin.time.Instant
  *   an instance with the same id. Unused ones are skipped (listed in the notes).
  * - Every credential found (API keys, OAuth tokens) becomes a connected account, even for widgets that
  *   weren't in use, so nothing secret is lost. Config files then only refer to the account's id.
+ * - Style changes in the old `variables.css` (a separate file) become `theme.overrides`; that's done
+ *   by [LegacyImport] with [LegacyCssVariables], since this object only sees config.json.
  *
  * The new plugin types and setting keys are listed in [Types] and in each `*Instance` function below.
  * Plugins that don't exist yet (they arrive in later phases) show as "not installed" until they do.

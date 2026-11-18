@@ -317,7 +317,9 @@ change. Ignore kinds you don't know.
 
 The current config is backed up and replaced. Credentials in the old file (API keys, OAuth tokens) become
 accounts; the new config refers to them by id. `notes` lists anything that couldn't be carried over. The
-same import happens automatically if an old-format config.json is found when the app starts.
+same import happens automatically if an old-format config.json is found when the app starts. If the old
+app's `variables.css` is in the device's config folder, the style changes in it (accent and text colours,
+card padding and radius, text and clock scale) become `theme.overrides`.
 
 ## Companion requirements
 
