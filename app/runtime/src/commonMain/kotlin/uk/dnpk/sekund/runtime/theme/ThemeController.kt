@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.protocol.settings.SettingsIssue
+import uk.dnpk.sekund.protocol.settings.ThemeDescriptor
 import uk.dnpk.sekund.sdk.context.EventBus
 import uk.dnpk.sekund.sdk.context.ThemeChanged
 import uk.dnpk.sekund.sdk.theme.ThemeToken
@@ -30,7 +31,7 @@ import uk.dnpk.sekund.ui.theme.SekundThemeTokens
 class ThemeController(
     config: StateFlow<AppConfig>,
     everyMinute: StateFlow<LocalDateTime>,
-    pluginTokens: StateFlow<List<ThemeToken>>,
+    private val pluginTokens: StateFlow<List<ThemeToken>>,
     private val events: EventBus,
     private val scope: CoroutineScope,
 ) {
@@ -56,6 +57,9 @@ class ThemeController(
     val issues: StateFlow<List<SettingsIssue>> = resolved
         .map { theme -> theme.issues }
         .stateIn(scope, SharingStarted.Eagerly, resolved.value.issues)
+
+    /** The Appearance settings as forms, including the installed plugins' tokens. */
+    fun descriptor(): ThemeDescriptor = ThemeDescriptors.build(pluginTokens.value)
 
     /** Starts publishing [ThemeChanged] whenever the mode flips. Call once, from AppGraph.start(). */
     fun start() {

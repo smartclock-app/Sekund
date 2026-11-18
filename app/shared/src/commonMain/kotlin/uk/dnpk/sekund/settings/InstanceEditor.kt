@@ -1,11 +1,9 @@
 package uk.dnpk.sekund.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -127,12 +125,6 @@ internal fun InstanceEditor(
             SekundButton(text = "Delete", onClick = { confirmDelete = true }, style = SekundButtonStyle.Text)
         }
     }
-}
-
-/** Padding around a form inside a [SettingsGroup], whose card has none of its own. */
-@Composable
-private fun FormPadding(content: @Composable () -> Unit) {
-    Box(modifier = Modifier.fillMaxWidth().padding(Sekund.theme.cardPadding)) { content() }
 }
 
 /** What the form's account and instance pickers can choose from. */

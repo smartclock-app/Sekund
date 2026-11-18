@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.runtime.AppGraph
 import uk.dnpk.sekund.runtime.instances.RunningInstance
+import uk.dnpk.sekund.runtime.theme.ThemePart
 import uk.dnpk.sekund.ui.components.ErrorCard
 import uk.dnpk.sekund.ui.theme.Sekund
 
@@ -22,6 +23,9 @@ private sealed class SettingsPage {
     data object Add : SettingsPage()
 
     data class Edit(val instanceId: String) : SettingsPage()
+
+    /** One part of Appearance: the schedule, a mode's colours, or the sizes. */
+    data class Theme(val part: ThemePart) : SettingsPage()
 }
 
 /**
@@ -57,6 +61,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
         SettingsPage.Home -> "Settings"
         SettingsPage.Add -> "Add"
         is SettingsPage.Edit -> current.instanceId
+        is SettingsPage.Theme -> titleOf(current.part)
     }
     val onBack = if (page == SettingsPage.Home) onClose else goHome
 
@@ -70,6 +75,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
                 edit = edit,
                 onAdd = { page = SettingsPage.Add },
                 onEdit = { instanceId -> page = SettingsPage.Edit(instanceId) },
+                onOpenTheme = { part -> page = SettingsPage.Theme(part) },
             )
             SettingsPage.Add -> AddInstancePage(
                 graph = graph,
@@ -79,6 +85,12 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
             is SettingsPage.Edit -> InstanceEditor(
                 graph = graph,
                 instanceId = current.instanceId,
+                edit = edit,
+                onBack = goHome,
+            )
+            is SettingsPage.Theme -> ThemePartPage(
+                graph = graph,
+                part = current.part,
                 edit = edit,
                 onBack = goHome,
             )
@@ -93,11 +105,13 @@ private fun SettingsHome(
     edit: ((AppConfig) -> AppConfig) -> Unit,
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
+    onOpenTheme: (ThemePart) -> Unit,
 ) {
     val config by graph.config.config.collectAsState()
     val instances by graph.instances.instances.collectAsState()
     val loadProblem by graph.config.loadProblem.collectAsState()
     val declarativeProblems by graph.declarative.problems.collectAsState()
+    val themeIssues by graph.theme.issues.collectAsState()
 
     val problem = loadProblem
     if (problem != null) ErrorCard(title = "config.json has a problem", message = problem)
@@ -109,6 +123,8 @@ private fun SettingsHome(
     }
 
     GeneralSection(config = config, instances = instances, registry = graph.registry, edit = edit)
+
+    AppearanceSection(config = config, issues = themeIssues, edit = edit, onOpen = onOpenTheme)
 
     val relayStatus by graph.relay.status.collectAsState()
     ServerSection(config = config, status = relayStatus, edit = edit)

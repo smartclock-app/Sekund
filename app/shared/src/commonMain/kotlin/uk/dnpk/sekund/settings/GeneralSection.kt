@@ -1,21 +1,11 @@
 package uk.dnpk.sekund.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.protocol.config.Orientation
 import uk.dnpk.sekund.runtime.instances.RunningInstance
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
-import uk.dnpk.sekund.ui.theme.Sekund
 
 /** Orientation, how times are shown, which clock face fills the main square, and updates. */
 @Composable
@@ -58,24 +48,6 @@ internal fun GeneralSection(
             subtitle = "Sekund always checks for updates. Off: it waits for you to tap Install.",
         ) { on ->
             edit { current -> current.copy(updates = current.updates.copy(installAutomatically = on)) }
-        }
-    }
-}
-
-/** A row of a settings group with a title and a line of chips to pick one of [options]. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ChipsRow(title: String, options: List<PickOption>, selected: String?, onPick: (String) -> Unit) {
-    val theme = Sekund.theme
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = theme.cardPadding, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(title, style = Sekund.type.title, color = theme.colors.onCard)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (option in options) {
-                SekundChip(label = option.label, selected = option.id == selected, onClick = { onPick(option.id) })
-            }
         }
     }
 }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -285,4 +287,28 @@ internal fun sekundFieldColors(): TextFieldColors {
         errorSupportingTextColor = colors.error,
         errorCursorColor = colors.error,
     )
+}
+
+/** Padding around a form inside a [SettingsGroup], whose card has none of its own. */
+@Composable
+internal fun FormPadding(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth().padding(Sekund.theme.cardPadding)) { content() }
+}
+
+/** A row of a settings group with a title and a line of chips to pick one of [options]. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChipsRow(title: String, options: List<PickOption>, selected: String?, onPick: (String) -> Unit) {
+    val theme = Sekund.theme
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = theme.cardPadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, style = Sekund.type.title, color = theme.colors.onCard)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in options) {
+                SekundChip(label = option.label, selected = option.id == selected, onClick = { onPick(option.id) })
+            }
+        }
+    }
 }
