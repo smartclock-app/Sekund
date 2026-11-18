@@ -10,6 +10,7 @@ import uk.dnpk.sekund.sdk.plugin.ExtensionPoint
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
 import uk.dnpk.sekund.sdk.plugin.PluginRegistrar
 import uk.dnpk.sekund.sdk.plugin.SekundPlugin
+import uk.dnpk.sekund.sdk.theme.ThemeToken
 
 /**
  * Everything the installed plugins provide, checked and indexed by type.
@@ -35,6 +36,7 @@ class PluginRegistry(compiled: List<SekundPlugin>) {
         val extraPluginIds: Set<String>,
         val problems: List<String>,
         val authHandlers: Map<String, CustomAuthHandler>,
+        val themeTokens: List<ThemeToken>,
     )
 
     /**
@@ -56,6 +58,9 @@ class PluginRegistry(compiled: List<SekundPlugin>) {
     /** Everything that was left out, and why. Shown in settings and the device API. */
     val problems: List<String>
         get() = current.value.problems
+
+    /** The design tokens plugins added to the theme (see PluginRegistrar.themeTokens). */
+    fun themeTokens(): List<ThemeToken> = current.value.themeTokens
 
     /** The custom sign-in handler registered under [name], or null if no plugin provides it. */
     fun authHandler(name: String): CustomAuthHandler? = current.value.authHandlers[name]
@@ -123,6 +128,7 @@ class PluginRegistry(compiled: List<SekundPlugin>) {
         val extraPluginIds = mutableSetOf<String>()
         val problems = mutableListOf<String>()
         val authHandlers = mutableMapOf<String, CustomAuthHandler>()
+        val themeTokens = mutableListOf<ThemeToken>()
     }
 
     /** Registers [plugins] on top of [base] (or from nothing if [base] is null). */
@@ -135,11 +141,12 @@ class PluginRegistry(compiled: List<SekundPlugin>) {
             builder.extraPluginIds.addAll(base.extraPluginIds)
             builder.problems.addAll(base.problems)
             builder.authHandlers.putAll(base.authHandlers)
+            builder.themeTokens.addAll(base.themeTokens)
         }
         for (plugin in plugins) {
             load(plugin, builder, isExtra)
         }
-        return Index(builder.manifests, builder.contributionsByType, builder.pluginIdByType, builder.extraPluginIds, builder.problems, builder.authHandlers)
+        return Index(builder.manifests, builder.contributionsByType, builder.pluginIdByType, builder.extraPluginIds, builder.problems, builder.authHandlers, builder.themeTokens)
     }
 
     private fun load(plugin: SekundPlugin, builder: Builder, isExtra: Boolean) {
@@ -156,6 +163,7 @@ class PluginRegistry(compiled: List<SekundPlugin>) {
         // Collect the plugin's contributions first, so a crash halfway leaves nothing half-registered.
         val collected = mutableListOf<Contribution<*, *>>()
         val handlers = mutableMapOf<String, CustomAuthHandler>()
+        val declaredTokens = mutableListOf<ThemeToken>()
         val registrar = object : PluginRegistrar {
             override fun <T : Any, S> contribute(contribution: Contribution<T, S>) {
                 collected.add(contribution)
@@ -163,6 +171,10 @@ class PluginRegistry(compiled: List<SekundPlugin>) {
 
             override fun authHandler(name: String, handler: CustomAuthHandler) {
                 handlers[name] = handler
+            }
+
+            override fun themeTokens(tokens: List<ThemeToken>) {
+                declaredTokens.addAll(tokens)
             }
         }
         try {
@@ -184,6 +196,21 @@ class PluginRegistry(compiled: List<SekundPlugin>) {
                 builder.authHandlers[name] = handler
             }
         }
+        for (token in declaredTokens) {
+            addThemeToken(builder, manifest.id, token)
+        }
+    }
+
+    private fun addThemeToken(builder: Builder, pluginId: String, token: ThemeToken) {
+        if (!token.name.startsWith("$pluginId.") || token.name.length == pluginId.length + 1) {
+            problem(builder, "'$pluginId' declares the theme token '${token.name}', which must start with '$pluginId.'; it was skipped")
+            return
+        }
+        if (builder.themeTokens.any { existing -> existing.name == token.name }) {
+            problem(builder, "The theme token '${token.name}' is declared twice; the second was skipped")
+            return
+        }
+        builder.themeTokens.add(token)
     }
 
     private fun addContribution(builder: Builder, pluginId: String, contribution: Contribution<*, *>) {

@@ -60,6 +60,7 @@ import uk.dnpk.sekund.runtime.platform.PlatformServices
 import uk.dnpk.sekund.sdk.context.PresenceDetected
 import uk.dnpk.sekund.sdk.context.on
 import uk.dnpk.sekund.runtime.services.SystemTimeService
+import uk.dnpk.sekund.runtime.theme.ThemeController
 import uk.dnpk.sekund.sdk.context.DisplayChanged
 import uk.dnpk.sekund.sdk.context.NetworkChanged
 import uk.dnpk.sekund.sdk.context.SekundEvent
@@ -171,6 +172,18 @@ class AppGraph(
 
     val time: SystemTimeService = SystemTimeService(scope, timePreferences)
 
+    /** Light/dark mode and the user's token changes: what the UI draws with (`theme.tokens`). */
+    val theme: ThemeController = ThemeController(
+        config = config.config,
+        everyMinute = time.everyMinute,
+        // Re-read whenever the set of plugins changes (declarative widgets can come and go).
+        pluginTokens = registry.version
+            .map { registry.themeTokens() }
+            .stateIn(scope, SharingStarted.Eagerly, registry.themeTokens()),
+        events = events,
+        scope = scope,
+    )
+
     /** New versions of the app: signed manifest, verified downloads, the platform's installer. */
     private val updateService: UpdateService = UpdateService(
         http = http,
@@ -243,6 +256,7 @@ class AppGraph(
             instances.follow(config.config)
             followDisplay()
             followNetwork()
+            theme.start()
             updater.start()
             startApi()
             relay.follow(config.config.map { appConfig -> appConfig.server.url })

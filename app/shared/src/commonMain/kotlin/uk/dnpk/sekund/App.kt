@@ -34,6 +34,8 @@ fun App(graph: AppGraph, onQuit: (() -> Unit)? = null) {
     val configProblem by graph.config.loadProblem.collectAsState()
     val authProblems by graph.authProblems.collectAsState()
     val isOnline by graph.isOnline.collectAsState()
+    // Light or dark, plus any token changes from config.json; switches live (e.g. at the Auto times).
+    val themeTokens by graph.theme.tokens.collectAsState()
     var accountsOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
 
@@ -50,7 +52,7 @@ fun App(graph: AppGraph, onQuit: (() -> Unit)? = null) {
         isOnline = isOnline,
     )
 
-    SekundTheme {
+    SekundTheme(tokens = themeTokens) {
         Shell(
             state = state,
             fallbackClockFace = fallbackClockFace,

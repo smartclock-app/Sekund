@@ -42,6 +42,8 @@ data class AppConfig(
     val updates: UpdatesConfig = UpdatesConfig(),
     /** The optional Sekund server (docs/server.md). */
     val server: ServerLinkConfig = ServerLinkConfig(),
+    /** Light/dark mode and the user's design-token changes (see [ThemeConfig]). */
+    val theme: ThemeConfig = ThemeConfig(),
 )
 
 /**

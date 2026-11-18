@@ -1,6 +1,7 @@
 package uk.dnpk.sekund.sdk.plugin
 
 import uk.dnpk.sekund.sdk.auth.CustomAuthHandler
+import uk.dnpk.sekund.sdk.theme.ThemeToken
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +74,8 @@ private object HelloPlugin : SekundPlugin {
 /** A registrar that just remembers what it was given, like the runtime does. */
 private class RecordingRegistrar : PluginRegistrar {
     override fun authHandler(name: String, handler: CustomAuthHandler) {}
+
+    override fun themeTokens(tokens: List<ThemeToken>) {}
 
     val contributions = mutableListOf<Contribution<*, *>>()
 

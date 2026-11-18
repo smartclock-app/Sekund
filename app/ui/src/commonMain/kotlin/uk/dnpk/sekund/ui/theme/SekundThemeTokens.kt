@@ -1,5 +1,6 @@
 package uk.dnpk.sekund.ui.theme
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -30,4 +31,12 @@ data class SekundThemeTokens(
     val clockScale: Float = 1f,
     /** Multiplies the size of all other text. */
     val fontScale: Float = 1f,
+    /**
+     * Plugins' own colour tokens for the current mode, by name (e.g. `"calendar.todayColor"`).
+     * Plugins read them with `Sekund.pluginToken(...)` from :app:sdk, which falls back to the token's
+     * default when a name is missing here.
+     */
+    val pluginColors: Map<String, Color> = emptyMap(),
+    /** Plugins' own number tokens for the current mode, by name. See [pluginColors]. */
+    val pluginNumbers: Map<String, Int> = emptyMap(),
 )

@@ -37,5 +37,12 @@ data class PresenceDetected(val source: String) : SekundEvent
 /** The display was turned on or off. */
 data class DisplayChanged(val isOn: Boolean) : SekundEvent
 
+/**
+ * The app switched between light and dark mode (by hand, or on the Auto schedule). Composables don't
+ * need this, they recolour by themselves; it's for plugins that draw outside Compose or fetch
+ * mode-specific images.
+ */
+data class ThemeChanged(val isDark: Boolean) : SekundEvent
+
 /** Internet access was lost or came back. */
 data class NetworkChanged(val isOnline: Boolean) : SekundEvent
