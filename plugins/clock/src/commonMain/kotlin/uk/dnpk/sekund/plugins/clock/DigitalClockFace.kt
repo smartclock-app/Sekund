@@ -1,6 +1,5 @@
 package uk.dnpk.sekund.plugins.clock
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,8 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -28,16 +25,18 @@ import uk.dnpk.sekund.sdk.time.TimeFormat
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
- * Big digital time, with seconds and AM/PM beside it and the long date underneath:
+ * Big digital time in the bottom-left corner, with seconds and AM/PM raised beside it and the
+ * long date underneath:
  *
  * ```
- *  09:41  41
- *         PM
+ *  09:41 41
+ *        PM
  *  Monday 3rd March 2025
  * ```
  *
- * Text sizes are worked out from the space available, so it fills the main square on any screen.
- * The theme's `clockScale` makes it bigger or smaller.
+ * The fonts come from the theme (`clock` for the time, `display` beside it, `title` for the date);
+ * only their sizes are worked out from the space available, so it fills the main square on any
+ * screen. The theme's `clockScale` makes it bigger or smaller.
  */
 class DigitalClockFace(private val time: TimeService) : ClockFace {
 
@@ -50,36 +49,29 @@ class DigitalClockFace(private val time: TimeService) : ClockFace {
 
         val clock = TimeFormat.clock(now, preferences)
         val date = TimeFormat.longDate(now.date)
-        val colors = Sekund.theme.colors
+        val color = Sekund.theme.colors.onBackground
         val scale = Sekund.theme.clockScale
+        val type = Sekund.type
 
-        BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
             // Size everything relative to the width of the area we've been given.
-            val timeSize = textSize(maxWidth * 0.26f * scale)
-            val sideSize = textSize(maxWidth * 0.09f * scale)
-            val dateSize = textSize(maxWidth * 0.055f * scale)
+            val timeStyle = type.clock.copy(fontSize = textSize(maxWidth * 0.26f * scale), color = color)
+            val sideStyle = type.display.copy(fontSize = textSize(maxWidth * 0.08f * scale), color = color)
+            val dateStyle = type.title.copy(fontSize = textSize(maxWidth * 0.055f * scale), color = color)
             val gap = maxWidth * 0.02f
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = clock.hoursAndMinutes,
-                        fontSize = timeSize,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onBackground,
-                    )
-                    Column(
-                        modifier = Modifier.padding(start = gap),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
+            Column(horizontalAlignment = Alignment.Start) {
+                // Alignment.Top: the seconds and AM/PM sit raised, level with the top of the digits.
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(text = clock.hoursAndMinutes, style = timeStyle, maxLines = 1)
+                    Column(modifier = Modifier.padding(start = gap, top = gap)) {
                         val seconds = clock.seconds
                         if (seconds != null) {
-                            Text(seconds, fontSize = sideSize, fontFamily = FontFamily.Monospace, color = colors.onBackground)
+                            Text(seconds, style = sideStyle, maxLines = 1)
                         }
                         val amPm = clock.amPm
                         if (amPm != null) {
-                            Text(amPm, fontSize = sideSize, fontFamily = FontFamily.Monospace, color = colors.onBackground)
+                            Text(amPm, style = sideStyle, maxLines = 1)
                         }
                     }
                 }
@@ -92,7 +84,7 @@ class DigitalClockFace(private val time: TimeService) : ClockFace {
                     }
                     append(" ${date.month} ${date.year}")
                 }
-                Text(text = dateText, fontSize = dateSize, color = colors.onBackground)
+                Text(text = dateText, style = dateStyle)
             }
         }
     }

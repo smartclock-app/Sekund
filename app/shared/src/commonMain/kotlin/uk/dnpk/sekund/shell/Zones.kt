@@ -1,13 +1,16 @@
 package uk.dnpk.sekund.shell
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import uk.dnpk.sekund.sdk.clock.ClockFace
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
@@ -15,7 +18,19 @@ import uk.dnpk.sekund.ui.components.ErrorCard
 import uk.dnpk.sekund.ui.components.MessageCard
 import uk.dnpk.sekund.ui.theme.Sekund
 
-/** The main square: any main-zone widgets on top, the clock face filling the rest. */
+/**
+ * The main square: a rounded, tinted panel with any main-zone widgets at the top and the clock
+ * face in the space left underneath, sitting in the bottom-left corner.
+ *
+ * ```
+ * +----------------------+
+ * | [main widget]        |
+ * |                      |
+ * | 09:41 ⁴¹             |
+ * | Monday 3rd March     |
+ * +----------------------+
+ * ```
+ */
 @Composable
 fun MainZone(
     state: ShellState,
@@ -24,12 +39,19 @@ fun MainZone(
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val spacing = Sekund.theme.spacing
-    Column(modifier = modifier.padding(spacing), verticalArrangement = Arrangement.spacedBy(spacing)) {
+    val theme = Sekund.theme
+    Column(
+        modifier = modifier
+            .padding(theme.spacing)
+            .background(theme.colors.surfaceTint, RoundedCornerShape(theme.panelRadius))
+            .padding(theme.cardPadding),
+        verticalArrangement = Arrangement.spacedBy(theme.spacing),
+    ) {
         for (instanceId in state.config.layout.main) {
             InstanceSlot(state, instanceId, WidgetLocation.Main, onExpand, onLongPress)
         }
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+        // weight(1f): the clock face gets whatever height the widgets leave.
+        Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomStart) {
             clockFace.Content()
         }
     }
