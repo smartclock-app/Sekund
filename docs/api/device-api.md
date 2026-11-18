@@ -305,5 +305,4 @@ is out of scope here.
 
 - Scoped (limited) tokens: every paired client can do everything.
 - `PUT /v1/theme` and theme tokens.
-- Display control on desktop and the Raspberry Pi.
 - `sekund://` deep links on the device.
