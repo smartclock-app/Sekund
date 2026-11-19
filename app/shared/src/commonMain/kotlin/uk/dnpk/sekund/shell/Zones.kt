@@ -1,6 +1,8 @@
 package uk.dnpk.sekund.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +15,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.draw.clip
 import uk.dnpk.sekund.sdk.clock.ClockFace
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
 import uk.dnpk.sekund.ui.components.ErrorCard
 import uk.dnpk.sekund.ui.components.MessageCard
+import uk.dnpk.sekund.ui.components.sekundFocusRing
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -32,6 +39,11 @@ import uk.dnpk.sekund.ui.theme.Sekund
  * | Monday 3rd March     |
  * +----------------------+
  * ```
+ *
+ * The panel itself can take D-pad focus (with a ring), so a remote has somewhere to be even
+ * when no widget can be focused; OK on it opens the menu. Touch is unchanged: a tap does nothing.
+ *
+ * @param focusRequester lets the shell put focus on the panel.
  */
 @Composable
 fun MainZone(
@@ -39,6 +51,7 @@ fun MainZone(
     clockFace: ClockFace,
     onExpand: (String) -> Unit,
     onLongPress: () -> Unit,
+    focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val theme = Sekund.theme
@@ -46,6 +59,11 @@ fun MainZone(
     Box(
         modifier = modifier
             .padding(theme.spacing)
+            .sekundFocusRing(shape = panelShape, zoom = false)
+            .focusRequester(focusRequester)
+            // Only keys: a `clickable` would also react to taps.
+            .onKeyEvent { event -> openMenuOnOk(event, openMenu = onLongPress) }
+            .focusable()
             // clip: a full-panel face (a photo) gets the panel's rounded corners too.
             .clip(panelShape)
             .background(theme.colors.surfaceTint, panelShape),
@@ -71,18 +89,42 @@ fun MainZone(
     }
 }
 
-/** The scrolling column: config problems, the update card and alerts first, then the sidebar widgets in order. */
+/**
+ * OK/Enter released on the focused main panel: opens the menu.
+ *
+ * @return true if the key was used.
+ */
+private fun openMenuOnOk(event: KeyEvent, openMenu: () -> Unit): Boolean {
+    if (isOkRelease(event)) {
+        openMenu()
+        return true
+    }
+    return false
+}
+
+/**
+ * The scrolling column: config problems, the update card and alerts first, then the sidebar widgets in order.
+ * It scrolls by itself to keep the focused widget in view.
+ *
+ * @param focusRequester asking it for focus focuses the first focusable thing in the sidebar.
+ */
 @Composable
 fun Sidebar(
     state: ShellState,
     onExpand: (String) -> Unit,
     onLongPress: () -> Unit,
     onInstallUpdate: () -> Unit,
+    focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val spacing = Sekund.theme.spacing
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(spacing),
+        modifier = modifier
+            .focusRequester(focusRequester)
+            // A group, so asking it for focus focuses its first child.
+            .focusGroup()
+            .verticalScroll(rememberScrollState())
+            .padding(spacing),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         val problem = state.configProblem

@@ -65,6 +65,8 @@ fun App(graph: AppGraph, onQuit: (() -> Unit)? = null) {
                 )
             },
             onInstallUpdate = { graph.updater.installNow() },
+            // While one of these covers the shell, the shell leaves D-pad focus alone.
+            isCovered = settingsOpen || accountsOpen || overlays.isNotEmpty(),
         )
         if (settingsOpen) {
             SettingsScreen(graph = graph, onClose = { settingsOpen = false })

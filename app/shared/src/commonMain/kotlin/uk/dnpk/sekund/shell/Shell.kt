@@ -12,17 +12,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import uk.dnpk.sekund.protocol.config.Orientation
 import uk.dnpk.sekund.runtime.instances.valueFor
 import uk.dnpk.sekund.sdk.clock.ClockFace
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
+import uk.dnpk.sekund.ui.components.requestFocusWhenReady
+import uk.dnpk.sekund.ui.components.sekundArrowKeys
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -40,6 +45,13 @@ import uk.dnpk.sekund.ui.theme.Sekund
  *
  * Long-press anywhere opens the menu ([menuItems] gives its buttons). Tapping a widget that has an
  * expanded view opens it full screen. An "Offline" badge sits in the bottom corner while the internet is down.
+ *
+ * With a TV remote or keyboard: the arrows move between the widgets (and the main panel), OK opens
+ * a widget's expanded view, and the Menu key or holding OK opens the menu (see [ShellKeys]). Back
+ * closes the expanded view or the menu. Focus starts on the first thing in the sidebar.
+ *
+ * @param isCovered true while something is drawn over the whole shell (settings, accounts, an
+ *   overlay). When it goes away, focus comes back to the shell.
  */
 @Composable
 fun Shell(
@@ -47,17 +59,32 @@ fun Shell(
     fallbackClockFace: ClockFace,
     menuItems: () -> List<MenuItem>,
     onInstallUpdate: () -> Unit,
+    isCovered: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var expandedInstanceId by remember { mutableStateOf<String?>(null) }
 
     val openMenu = { menuOpen = true }
     val expand = { instanceId: String -> expandedInstanceId = instanceId }
+    val keys = remember { ShellKeys(isMenuOpen = { menuOpen }, setMenuOpen = { open -> menuOpen = open }) }
+
+    // Where D-pad focus goes when nothing else is open: the sidebar's first focusable thing, or
+    // failing that the main panel, so a remote always has something to act on.
+    val sidebarFocus = remember { FocusRequester() }
+    val mainFocus = remember { FocusRequester() }
+    val showingShellOnly = !isCovered && !menuOpen && expandedInstanceId == null
+    LaunchedEffect(showingShellOnly) {
+        if (showingShellOnly) {
+            requestFocusWhenReady(listOf(sidebarFocus, mainFocus))
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Sekund.theme.colors.background)
+            .onPreviewKeyEvent { event -> keys.handle(event) }
+            .sekundArrowKeys()
             .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) },
     ) {
         val clockFace = clockFaceFor(state, fallbackClockFace)
@@ -69,17 +96,17 @@ fun Shell(
         if (state.config.orientation == Orientation.Portrait) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val mainModifier = if (state.hasSidebar) Modifier.fillMaxWidth().height(screenWidth) else Modifier.fillMaxSize()
-                MainZone(state, clockFace, onExpand = expand, onLongPress = openMenu, modifier = mainModifier)
+                MainZone(state, clockFace, onExpand = expand, onLongPress = openMenu, focusRequester = mainFocus, modifier = mainModifier)
                 if (state.hasSidebar) {
-                    Sidebar(state, onExpand = expand, onLongPress = openMenu, onInstallUpdate = onInstallUpdate, modifier = Modifier.fillMaxWidth().weight(1f))
+                    Sidebar(state, onExpand = expand, onLongPress = openMenu, onInstallUpdate = onInstallUpdate, focusRequester = sidebarFocus, modifier = Modifier.fillMaxWidth().weight(1f))
                 }
             }
         } else {
             Row(modifier = Modifier.fillMaxSize()) {
                 val mainModifier = if (state.hasSidebar) Modifier.fillMaxHeight().width(screenHeight) else Modifier.fillMaxSize()
-                MainZone(state, clockFace, onExpand = expand, onLongPress = openMenu, modifier = mainModifier)
+                MainZone(state, clockFace, onExpand = expand, onLongPress = openMenu, focusRequester = mainFocus, modifier = mainModifier)
                 if (state.hasSidebar) {
-                    Sidebar(state, onExpand = expand, onLongPress = openMenu, onInstallUpdate = onInstallUpdate, modifier = Modifier.fillMaxHeight().weight(1f))
+                    Sidebar(state, onExpand = expand, onLongPress = openMenu, onInstallUpdate = onInstallUpdate, focusRequester = sidebarFocus, modifier = Modifier.fillMaxHeight().weight(1f))
                 }
             }
         }

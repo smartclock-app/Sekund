@@ -23,6 +23,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import uk.dnpk.sekund.ui.components.SekundBackHandler
+import uk.dnpk.sekund.ui.components.rememberInitialFocus
+import uk.dnpk.sekund.ui.components.sekundFocusRing
+import uk.dnpk.sekund.ui.components.sekundFocusTrap
 import uk.dnpk.sekund.ui.theme.Sekund
 import kotlin.time.Duration.Companion.seconds
 
@@ -42,6 +46,9 @@ private val AUTO_HIDE_AFTER = 8.seconds
  * ```
  *
  * Tapping outside the sheet closes it, and it closes by itself after a few seconds.
+ *
+ * With a remote: focus starts on the first tile and can't leave the sheet; OK picks a tile and
+ * Back closes the menu.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -51,6 +58,9 @@ fun LongPressMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
         onDismiss()
     }
 
+    SekundBackHandler(onBack = onDismiss)
+    val initialFocus = rememberInitialFocus()
+
     val theme = Sekund.theme
     // Only the top corners are rounded: the sheet sits on the bottom edge of the screen.
     val sheetShape = RoundedCornerShape(topStart = theme.panelRadius, topEnd = theme.panelRadius)
@@ -59,7 +69,8 @@ fun LongPressMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(theme.colors.scrim)
-            .clickable(onClick = onDismiss),
+            // A tap handler rather than `clickable`, so the scrim isn't a D-pad focus stop.
+            .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) },
         contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
@@ -68,6 +79,7 @@ fun LongPressMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
                 .background(theme.colors.card, sheetShape)
                 // Swallow taps on the sheet itself, so only taps on the scrim close the menu.
                 .pointerInput(Unit) { detectTapGestures() }
+                .sekundFocusTrap(initialFocus)
                 .padding(theme.cardPadding),
         ) {
             // FlowRow wraps onto a new line when the tiles don't fit across (e.g. a portrait tablet).
@@ -88,11 +100,13 @@ fun LongPressMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
 @Composable
 private fun MenuTile(item: MenuItem, onClick: () -> Unit) {
     val theme = Sekund.theme
+    val shape = RoundedCornerShape(theme.cardRadius)
     Box(
         modifier = Modifier
             .widthIn(min = 160.dp)
             .heightIn(min = 96.dp)
-            .clip(RoundedCornerShape(theme.cardRadius))
+            .sekundFocusRing(shape = shape)
+            .clip(shape)
             .background(theme.colors.surfaceTint)
             .clickable(onClick = onClick)
             .padding(theme.spacing),

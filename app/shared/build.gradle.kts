@@ -26,5 +26,12 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiTooling)
         }
+        // Compose UI tests (runComposeUiTest) run on the desktop JVM: no emulator needed.
+        jvmTest.dependencies {
+            implementation(libs.compose.uiTest)
+            // Skia's native library for this computer, which the tests draw with.
+            implementation(compose.desktop.currentOs)
+            implementation(project(":app:sdk-testing"))
+        }
     }
 }

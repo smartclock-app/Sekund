@@ -12,8 +12,11 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.delay
 import uk.dnpk.sekund.runtime.instances.valueFor
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
+import uk.dnpk.sekund.ui.components.SekundBackHandler
 import uk.dnpk.sekund.ui.components.SekundButton
 import uk.dnpk.sekund.ui.components.SekundButtonStyle
+import uk.dnpk.sekund.ui.components.rememberInitialFocus
+import uk.dnpk.sekund.ui.components.sekundFocusTrap
 import uk.dnpk.sekund.ui.icons.SekundIcons
 import uk.dnpk.sekund.ui.theme.Sekund
 import kotlin.time.Duration.Companion.minutes
@@ -32,7 +35,8 @@ private val AUTO_CLOSE_AFTER = 2.minutes
  * +----------------------+
  * ```
  *
- * Closes by itself so the display doesn't get stuck.
+ * Closes by itself so the display doesn't get stuck. Back (remote, gesture, Esc) closes it too.
+ * With a remote, focus starts on the Back button and stays inside the view.
  */
 @Composable
 fun ExpandedView(state: ShellState, instanceId: String, onClose: () -> Unit) {
@@ -48,8 +52,17 @@ fun ExpandedView(state: ShellState, instanceId: String, onClose: () -> Unit) {
         onClose()
     }
 
+    SekundBackHandler(onBack = onClose)
+    val initialFocus = rememberInitialFocus()
+
     val spacing = Sekund.theme.spacing
-    Column(modifier = Modifier.fillMaxSize().background(Sekund.theme.colors.background).padding(spacing)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Sekund.theme.colors.background)
+            .sekundFocusTrap(initialFocus)
+            .padding(spacing),
+    ) {
         SekundButton(
             text = "Back",
             onClick = onClose,
