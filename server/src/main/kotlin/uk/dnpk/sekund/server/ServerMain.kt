@@ -8,9 +8,11 @@ import java.io.File
 
 /**
  * Starts the optional Sekund server. The settings file is `server.json` in the working folder, or the
- * path in the `SEKUND_SERVER_CONFIG` environment variable (see docs/server.md).
+ * path in the `SEKUND_SERVER_CONFIG` environment variable (see docs/server.md). With `SENTRY_DSN` set,
+ * unexpected errors are reported to that Sentry project (docs/diagnostics.md).
  */
 fun main() {
+    ServerErrorReports.startIfConfigured()
     val configPath = System.getenv("SEKUND_SERVER_CONFIG") ?: "server.json"
     val config = ServerConfig.load(File(configPath))
     val server = SekundServer(config)

@@ -19,6 +19,7 @@ import uk.dnpk.sekund.protocol.SekundJson
 import uk.dnpk.sekund.protocol.api.ApiError
 import uk.dnpk.sekund.protocol.api.ErrorBody
 import uk.dnpk.sekund.server.SekundServer
+import uk.dnpk.sekund.server.ServerErrorReports
 
 private val log = LoggerFactory.getLogger("Server")
 
@@ -43,6 +44,8 @@ fun Application.serverModule(server: SekundServer) {
         }
         exception<Throwable> { call, cause ->
             log.error("Unexpected error in ${call.request.path()}", cause)
+            // path(): without the query string.
+            ServerErrorReports.report(cause, call.request.path())
             call.respond(HttpStatusCode.InternalServerError, ApiError(ErrorBody("internal", "Something went wrong")))
         }
     }

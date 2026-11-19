@@ -17,6 +17,13 @@ application {
     mainClass = "uk.dnpk.sekund.server.ServerMainKt"
 }
 
+// The version in the jar, so error reports can name the release (ServerErrorReports).
+tasks.jar {
+    manifest {
+        attributes("Implementation-Version" to project.version)
+    }
+}
+
 dependencies {
     implementation(project(":core:protocol"))
     implementation(libs.logback)
@@ -41,6 +48,9 @@ dependencies {
     implementation(libs.sqlite.jdbc)
     implementation(libs.postgresql)
     implementation(libs.bouncycastle)
+
+    // Optional error reports, with the SENTRY_DSN environment variable (docs/diagnostics.md).
+    implementation(libs.sentry.java)
 
     testImplementation(libs.ktor.serverTestHost)
     testImplementation(libs.ktor.client.contentNegotiation)
