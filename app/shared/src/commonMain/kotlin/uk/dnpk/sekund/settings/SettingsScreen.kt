@@ -147,6 +147,9 @@ private fun SettingsHome(
         SettingsLinkRow(title = "Add a widget or source…", onClick = onAdd)
     }
 
+    val reportsAvailable by graph.errorReporting.isAvailable.collectAsState()
+    DiagnosticsSection(config = config, reportsAvailable = reportsAvailable, edit = edit)
+
     SettingsGroup(title = "Files") {
         SettingsRow(title = "Config folder", subtitle = graph.paths.configDir.toString())
         RowDivider()
