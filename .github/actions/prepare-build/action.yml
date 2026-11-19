@@ -1,11 +1,15 @@
 # Shared setup for every job that runs Gradle: Java, the Android SDK and Gradle's cache.
 # (A "composite action" is a reusable list of steps; workflows use it as `uses: ./.github/actions/prepare-build`.)
 name: Prepare a Gradle build
-description: Java 21, the Android SDK platform and Gradle; with a signing key, also the release update source.
+description: Java 21, the Android SDK platform and Gradle; with a signing key, also the release update source; with a DSN, error reports.
 
 inputs:
   update-signing-key:
     description: The PEM private key that signs update manifests. Empty leaves the build without updates.
+    required: false
+    default: ""
+  sentry-dsn:
+    description: The Sentry DSN release builds send error reports to. Empty builds without error reports.
     required: false
     default: ""
 
@@ -37,3 +41,11 @@ runs:
         printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key_file"
         scripts/write-update-source.sh "$GITHUB_REPOSITORY" "$key_file"
         rm "$key_file"
+
+    # Release builds send error reports to this Sentry project; see docs/diagnostics.md.
+    - name: Write the Sentry config
+      if: inputs.sentry-dsn != ''
+      shell: bash
+      env:
+        SENTRY_DSN: ${{ inputs.sentry-dsn }}
+      run: scripts/write-sentry-config.sh

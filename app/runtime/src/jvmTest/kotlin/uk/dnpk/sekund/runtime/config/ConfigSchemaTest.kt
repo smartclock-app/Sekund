@@ -19,6 +19,7 @@ import uk.dnpk.sekund.protocol.config.Orientation
 import uk.dnpk.sekund.protocol.config.ServerLinkConfig
 import uk.dnpk.sekund.protocol.config.ThemeConfig
 import uk.dnpk.sekund.protocol.config.UpdatesConfig
+import uk.dnpk.sekund.protocol.config.DiagnosticsConfig
 import uk.dnpk.sekund.protocol.settings.ChoiceOption
 import uk.dnpk.sekund.protocol.settings.FieldDescriptor
 import uk.dnpk.sekund.protocol.settings.SettingsDescriptor
@@ -120,6 +121,7 @@ class ConfigSchemaTest {
             "api" to ApiConfig.serializer().descriptor,
             "updates" to UpdatesConfig.serializer().descriptor,
             "server" to ServerLinkConfig.serializer().descriptor,
+            "diagnostics" to DiagnosticsConfig.serializer().descriptor,
         )
         for ((key, descriptor) in nested) {
             assertEquals(namesOf(descriptor), properties.objectAt(key).objectAt("properties").keys, key)

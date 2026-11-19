@@ -190,6 +190,18 @@
                 }
             },
             "additionalProperties": false
+        },
+        "diagnostics": {
+            "type": "object",
+            "description": "Error reports to the developer (see docs/diagnostics.md).",
+            "properties": {
+                "sendErrorReports": {
+                    "type": "boolean",
+                    "description": "Send crashes and errors, in builds that have a Sentry project.",
+                    "default": true
+                }
+            },
+            "additionalProperties": false
         }
     },
     "additionalProperties": false,

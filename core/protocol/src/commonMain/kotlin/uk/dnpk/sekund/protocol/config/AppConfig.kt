@@ -44,6 +44,19 @@ data class AppConfig(
     val server: ServerLinkConfig = ServerLinkConfig(),
     /** Light/dark mode and the user's design-token changes (see [ThemeConfig]). */
     val theme: ThemeConfig = ThemeConfig(),
+    /** Error reports to the developer (docs/diagnostics.md). */
+    val diagnostics: DiagnosticsConfig = DiagnosticsConfig(),
+)
+
+/**
+ * Error reports (see docs/diagnostics.md).
+ *
+ * @property sendErrorReports send crashes and logged errors to the Sentry project built into the app.
+ *   Only matters in builds that have one: without it nothing is ever sent.
+ */
+@Serializable
+data class DiagnosticsConfig(
+    val sendErrorReports: Boolean = true,
 )
 
 /**

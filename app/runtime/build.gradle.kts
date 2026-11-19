@@ -30,6 +30,9 @@ kotlin {
 
             // The relay client: an outbound WebSocket to the optional Sekund server.
             implementation(libs.ktor.client.websockets)
+
+            // Error reports, only when the build has a Sentry DSN (docs/diagnostics.md).
+            implementation(libs.sentry.kmp)
         }
         jvmMain.dependencies {
             implementation(libs.java.keyring) // OS keychain access for the secrets key (DesktopSecretCipher)

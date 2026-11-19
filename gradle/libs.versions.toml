@@ -29,8 +29,13 @@ postgresql = "42.7.14"
 bouncycastle = "1.79"
 qrose = "1.3.1"
 navigationevent = "1.1.0"
+sentry-kmp = "0.30.0"
+sentry-java = "8.64.0"
 
 [libraries]
+# Error reports (docs/diagnostics.md). The app uses the multiplatform SDK; :server uses the Java SDK it wraps.
+sentry-kmp = { module = "io.sentry:sentry-kotlin-multiplatform", version.ref = "sentry-kmp" }
+sentry-java = { module = "io.sentry:sentry", version.ref = "sentry-java" }
 # Back button / gesture / Esc handling (SekundBackHandler).
 navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
 # Compose UI tests (runComposeUiTest), run on the desktop JVM.

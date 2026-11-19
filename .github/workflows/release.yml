@@ -67,6 +67,7 @@ jobs:
       - uses: ./.github/actions/prepare-build
         with:
           update-signing-key: ${{ secrets.UPDATE_SIGNING_KEY }}
+          sentry-dsn: ${{ secrets.SENTRY_DSN }}
       - name: Build the APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -106,6 +107,7 @@ jobs:
       - uses: ./.github/actions/prepare-build
         with:
           update-signing-key: ${{ secrets.UPDATE_SIGNING_KEY }}
+          sentry-dsn: ${{ secrets.SENTRY_DSN }}
       - name: Install the packaging tools
         run: sudo apt-get update && sudo apt-get install -y fakeroot binutils
       - name: Build the .deb

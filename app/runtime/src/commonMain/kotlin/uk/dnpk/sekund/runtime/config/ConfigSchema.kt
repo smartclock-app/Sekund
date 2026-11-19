@@ -109,6 +109,9 @@ object ConfigSchema {
                 }
             })
             put("theme", theme(catalog))
+            put("diagnostics", objectOf("Error reports to the developer (see docs/diagnostics.md).") {
+                put("sendErrorReports", boolean(true, "Send crashes and errors, in builds that have a Sentry project."))
+            })
         }
         put("additionalProperties", false)
         putJsonObject("\$defs") {
