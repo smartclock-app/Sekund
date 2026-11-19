@@ -5,6 +5,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +19,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -23,11 +27,17 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
 import uk.dnpk.sekund.ui.theme.Sekund
 
@@ -41,6 +51,7 @@ import uk.dnpk.sekund.ui.theme.Sekund
 //   Modifier.sekundFocusable(...)  clickable + the ring: for whole cards and tiles
 //   Modifier.sekundFocusTrap(...)  keeps focus inside a full-screen page or menu while it's open
 //   Modifier.sekundArrowKeys()     the arrow keys move focus on the desktop too, as the D-pad does on Android
+//   Modifier.sekundTextField()     a text box you can move past with a remote: OK starts typing
 
 /** How much a focused element grows, so it stands out even without looking at the ring. */
 private const val FOCUSED_SCALE = 1.03f
@@ -59,16 +70,20 @@ private val RingWidth = 3.dp
  * Modifier.sekundFocusRing().clickable { ... }
  * ```
  *
- * On a touch screen nothing changes: tapping doesn't give focus to buttons, so the ring never shows.
+ * The ring only shows while a remote or keyboard is being used: on a touch screen something can
+ * still have focus (e.g. the shell's main panel at startup), but there's no point showing it.
  *
  * @param shape the ring's shape; by default rounded like a card.
  * @param zoom false to keep the size (e.g. for wide rows, where zooming would overlap neighbours).
  */
 fun Modifier.sekundFocusRing(shape: Shape? = null, zoom: Boolean = true): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
+    // InputMode.Keyboard = the last input came from keys (a D-pad counts); Touch = from a finger.
+    val usingKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val showRing = focused && usingKeys
     val theme = Sekund.theme
     val ringShape = shape ?: RoundedCornerShape(theme.cardRadius)
-    val targetScale = if (focused && zoom) FOCUSED_SCALE else 1f
+    val targetScale = if (showRing && zoom) FOCUSED_SCALE else 1f
     val scale by animateFloatAsState(targetScale)
 
     var result = this
@@ -77,7 +92,7 @@ fun Modifier.sekundFocusRing(shape: Shape? = null, zoom: Boolean = true): Modifi
             scaleX = scale
             scaleY = scale
         }
-    if (focused) {
+    if (showRing) {
         result = result.border(RingWidth, theme.colors.focusRing, ringShape)
     }
     result
@@ -125,6 +140,90 @@ private fun focusDirectionFor(key: Key): FocusDirection? {
         Key.DirectionRight -> FocusDirection.Right
         else -> null
     }
+}
+
+/**
+ * Makes a text box (e.g. an `OutlinedTextField`) friendly to a TV remote. Put it first in the text
+ * box's `modifier`.
+ *
+ * Without it, moving focus onto a text box opens the on-screen keyboard straight away, which
+ * covers the screen and takes over the D-pad, and Up/Down then move the cursor instead of focus:
+ * you can't get past the box. With it, while keys are in use (InputMode.Keyboard):
+ *
+ * - the box is a single focus stop with the focus ring; nothing opens yet;
+ * - OK/Enter (or a click) starts editing: the box really takes focus, so the keyboard opens;
+ * - Up/Down while editing leave the box (Left/Right still move the cursor);
+ * - as soon as the box loses focus it goes back to being a single stop.
+ *
+ * With touch it does nothing: tapping the box edits it, as usual.
+ */
+fun Modifier.sekundTextField(): Modifier = composed {
+    val usingKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    var editing by remember { mutableStateOf(false) }
+    val fieldFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+
+    // Once editing starts, hand focus to the text box itself (≈ input.focus() in the browser).
+    LaunchedEffect(editing) {
+        if (editing) requestFocusWhenReady(listOf(fieldFocus))
+    }
+
+    if (!usingKeys) {
+        this
+    } else {
+        this
+            .sekundFocusRing(shape = RoundedCornerShape(Sekund.theme.cardRadius / 2), zoom = false)
+            // A click with a mouse also starts editing. Initial pass: see the press before the
+            // text box (which can't take focus yet) uses it.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    editing = true
+                }
+            }
+            .onPreviewKeyEvent { event -> textFieldKey(event, editing, focusManager, startEditing = { editing = true }) }
+            // The single focus stop, while not editing.
+            .focusable(enabled = !editing)
+            // The text box inside can only take focus while editing...
+            .focusProperties { canFocus = editing }
+            .focusRequester(fieldFocus)
+            // ...and stops editing when it loses focus.
+            .onFocusChanged { state -> if (!state.hasFocus) editing = false }
+    }
+}
+
+/**
+ * The keys a [sekundTextField] cares about.
+ *
+ * @return true if the key was used.
+ */
+private fun textFieldKey(
+    event: KeyEvent,
+    editing: Boolean,
+    focusManager: FocusManager,
+    startEditing: () -> Unit,
+): Boolean {
+    if (event.type != KeyEventType.KeyDown) {
+        // Swallow the release of an OK that started editing, so it doesn't reach the text box.
+        return !editing && isOk(event.key)
+    }
+    if (!editing) {
+        if (isOk(event.key)) {
+            startEditing()
+            return true
+        }
+        return false
+    }
+    // While editing, Up/Down leave the box.
+    return when (event.key) {
+        Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
+        Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
+        else -> false
+    }
+}
+
+private fun isOk(key: Key): Boolean {
+    return key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 }
 
 /**
