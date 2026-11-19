@@ -78,6 +78,7 @@ WebSockets through** (`/v1/device/connect` and `/v1/devices/*/v1/events`). Googl
 | `publicUrl` | `PUBLIC_URL` | The address people and services reach it at. **Needed for webhooks and sign-ins** (both off without it). |
 | `database.url` (`user`, `password`) | `DATABASE_URL` (`DATABASE_USER`, `DATABASE_PASSWORD`) | SQLite by default; PostgreSQL also works: `jdbc:postgresql://db:5432/sekund`. Tables are created on first start. |
 | `allowSignups` | `ALLOW_SIGNUPS` | Whether anyone may create an account. The **first account can always be created**, so set up yours first. |
+| — | `SENTRY_DSN` | Optional: report unexpected errors to this Sentry project ([diagnostics.md](diagnostics.md)). |
 | `oauth` | — | OAuth clients the server signs in with, by auth provider id (the ids of the app's `*.auth.json` files). `clientAuth`: `body` (default) or `basic`. |
 
 Environment variables win over the file.

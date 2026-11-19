@@ -8,6 +8,8 @@
 #   UPDATE_SIGNING_KEY          PEM private key that signs update.json
 #   ANDROID_KEYSTORE_BASE64     the release keystore (.jks), base64
 #   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Optional:
+#   SENTRY_DSN                  the Sentry project release builds send error reports to (docs/diagnostics.md)
 name: Release
 
 on:

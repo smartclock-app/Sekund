@@ -27,7 +27,8 @@ Pushing the tag starts [`release.yml`](../.github/workflows/release.yml):
 
 1. **check**: the tag must match `sekund.version`, every secret must be set, and `./gradlew check` must pass.
 2. **android**, **linux** (amd64 and arm64 runners) and **server-image** build in parallel. The app builds
-   get the update source written into them (see below); without it they'd never look for updates.
+   get the update source written into them (see below); without it they'd never look for updates. With the
+   optional `SENTRY_DSN` secret they also get the Sentry project error reports go to.
 3. **publish** signs `update.json` for the built files and creates the GitHub release. It goes last because
    devices find updates through "the latest release", so it must only appear once it's complete.
 
@@ -79,7 +80,17 @@ SEKUND_KEY_PASSWORD=... ./gradlew :app:androidApp:assembleRelease
 
 Without them `assembleRelease` makes an unsigned APK.
 
-### 4. The server image
+### 4. Error reports (optional)
+
+```sh
+gh secret set SENTRY_DSN --body 'https://<key>@sentry.example.org/<project>'
+```
+
+The DSN of the Sentry project (sentry.io or self-hosted) that release builds send crashes and errors to.
+Without the secret, releases are built without error reports. See [diagnostics.md](diagnostics.md) for what
+is sent and how users turn it off.
+
+### 5. The server image
 
 Nothing to set up: the workflow pushes to the GitHub Container Registry with its own token. The first push
 creates the package as private; to let anyone pull it, open the package on GitHub (your profile → Packages →
@@ -97,4 +108,5 @@ offered when the release's version is higher than the installed one.
 |---|---|
 | `scripts/release.sh` | Bumps the version, commits and tags. |
 | `scripts/write-update-source.sh` | Writes the update source (manifest URL + public key) into `:app:runtime`'s resources. CI only; the committed file stays empty so local builds never update. |
+| `scripts/write-sentry-config.sh` | Writes `SENTRY_DSN` into `:app:runtime`'s `files/diagnostics/sentry.json`. CI only (or your own builds); the committed file stays empty so local builds send no error reports. |
 | `scripts/make-update-manifest.sh` | Writes and signs `update.json` for a folder of release files. |

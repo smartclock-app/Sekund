@@ -40,7 +40,7 @@ Sekund writes `config.schema.json` next to `config.json`, and `config.json` star
 Editors that understand JSON Schema (VS Code does out of the box) then offer completions, show each
 setting's description and default, and underline mistakes. The schema covers the whole file:
 
-- the fixed sections (`orientation`, `clock`, `layout`, `api`, `updates`, `server`);
+- the fixed sections (`orientation`, `clock`, `layout`, `api`, `updates`, `server`, `diagnostics`);
 - each instance's `settings`, chosen by its `type`, for every widget type installed on this device,
   including your declarative widgets;
 - `theme`: `mode`, `darkFrom`, `darkUntil`, and every token you can put in `overrides` (the
