@@ -107,4 +107,22 @@ class DeclarativeWidgetsTest {
         assertEquals(1, widgets.definitions.value.size) // just the built-in one
         assertTrue(widgets.problems.value.isNotEmpty())
     }
+
+    @Test
+    fun reloadIfChangedSkipsOurOwnWritesButPicksUpHandEdits() = runTest {
+        widgets.load()
+        widgets.put("bins", definition("bins"))
+        val versionAfterPut = registry.version.value
+
+        // Our own write: nothing to do, so the instances aren't recreated.
+        assertFalse(widgets.reloadIfChanged())
+        assertEquals(versionAfterPut, registry.version.value)
+
+        // Someone adds a file by hand.
+        SystemFileSystem.sink(Path(paths.widgetsDir, "recycling.widget.json")).buffered().use { sink ->
+            sink.writeString(definition("recycling", "Recycling"))
+        }
+        assertTrue(widgets.reloadIfChanged())
+        assertNotNull(registry.contribution("recycling"))
+    }
 }

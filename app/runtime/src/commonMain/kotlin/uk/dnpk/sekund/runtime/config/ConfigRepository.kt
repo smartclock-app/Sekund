@@ -29,6 +29,8 @@ import kotlin.time.Clock
  * - [update] is the only way to change it. It saves the file straight away.
  * - If the file can't be read, Sekund runs on defaults but **never overwrites the broken file**, so
  *   nobody loses their config to a typo. The problem is reported in [loadProblem].
+ * - People may also edit the file by hand while the app runs. [reload] picks that up (LiveConfigReload
+ *   calls it when the file changes). A broken hand edit keeps the last good config running.
  */
 class ConfigRepository(
     private val paths: AppPaths,
@@ -51,6 +53,12 @@ class ConfigRepository(
     private var fileIsBroken = false
 
     /**
+     * The [contentHash] of config.json as Sekund last read or wrote it. If the file on disk still has
+     * this hash, nobody has edited it since, so a "file changed" event was just our own write.
+     */
+    private var lastKnownHash: String? = null
+
+    /**
      * Reads config.json. If it doesn't exist yet, writes [createDefault]'s config to it.
      * Call once at startup.
      */
@@ -65,7 +73,8 @@ class ConfigRepository(
             }
 
             val text = readFile(paths.configFile)
-            val parsed = parse(text)
+            lastKnownHash = contentHash(text)
+            val parsed = parse(text, "Sekund is using defaults until it's fixed")
             if (parsed == null) {
                 fileIsBroken = true
                 currentConfig.value = createDefault()
@@ -79,6 +88,39 @@ class ConfigRepository(
     }
 
     /**
+     * Reads config.json again after it changed on disk, e.g. after a hand edit.
+     *
+     * - If the content is what Sekund last read or wrote, nothing happens ([ReloadResult.Unchanged]).
+     * - If it's valid, it becomes the current config and any earlier problem is cleared.
+     * - If it's broken, the current config keeps running, the problem is reported in [loadProblem],
+     *   and saving is blocked until the file is fixed (the file itself is never touched).
+     */
+    suspend fun reload(): ReloadResult {
+        writeLock.withLock { return reloadLocked() }
+    }
+
+    private fun reloadLocked(): ReloadResult {
+        // Deleted (or mid-way through being replaced): keep what we have. The next save recreates it.
+        if (!fileSystem.exists(paths.configFile)) return ReloadResult.Unchanged
+
+        val text = readFile(paths.configFile)
+        val hash = contentHash(text)
+        if (hash == lastKnownHash) return ReloadResult.Unchanged
+        lastKnownHash = hash
+
+        val parsed = parse(text, "Sekund keeps using the last working settings until it's fixed")
+        if (parsed == null) {
+            fileIsBroken = true
+            return ReloadResult.Invalid
+        }
+        fileIsBroken = false
+        currentLoadProblem.value = null
+        currentConfig.value = parsed
+        log.i { "config.json was edited, applied the changes" }
+        return ReloadResult.Reloaded
+    }
+
+    /**
      * Changes the config and saves it. [change] gets the current config and returns the new one
      * (data classes make this easy: `update { it.copy(orientation = Orientation.Portrait) }`).
      *
@@ -86,6 +128,8 @@ class ConfigRepository(
      */
     suspend fun update(change: (AppConfig) -> AppConfig): Boolean {
         writeLock.withLock {
+            // A hand edit that hasn't been picked up yet must not be overwritten by this save.
+            reloadLocked()
             if (fileIsBroken) {
                 log.w { "Not saving: config.json couldn't be read, fix or delete it first" }
                 return false
@@ -110,6 +154,8 @@ class ConfigRepository(
      */
     suspend fun updateIfMatch(ifMatch: String?, change: (AppConfig) -> AppConfig): ConditionalUpdate {
         writeLock.withLock {
+            // Picking up a hand edit first also changes the ETag, so a caller who hadn't seen it gets a Conflict.
+            reloadLocked()
             if (fileIsBroken) return ConditionalUpdate.FileBroken
             val currentEtag = etagOf(currentConfig.value)
             if (ifMatch != null && ifMatch != currentEtag) return ConditionalUpdate.Conflict(currentEtag)
@@ -150,12 +196,12 @@ class ConfigRepository(
     }
 
     /** Parses config text, or records the problem and returns null. */
-    private fun parse(text: String): AppConfig? {
+    private fun parse(text: String, whatHappensNow: String): AppConfig? {
         try {
             return ConfigJson.decodeFromString(AppConfig.serializer(), text)
         } catch (error: SerializationException) {
             // Invalid JSON, or valid JSON in the wrong shape.
-            val problem = "config.json couldn't be read, so Sekund is using defaults until it's fixed: ${error.message}"
+            val problem = "config.json couldn't be read, so $whatHappensNow: ${error.message}"
             log.e { problem }
             currentLoadProblem.value = problem
             return null
@@ -163,7 +209,9 @@ class ConfigRepository(
     }
 
     private fun writeFile(config: AppConfig) {
-        writeText(paths.configFile, ConfigJson.encodeToString(AppConfig.serializer(), config) + "\n")
+        val text = ConfigJson.encodeToString(AppConfig.serializer(), config) + "\n"
+        writeText(paths.configFile, text)
+        lastKnownHash = contentHash(text)
     }
 
     /**

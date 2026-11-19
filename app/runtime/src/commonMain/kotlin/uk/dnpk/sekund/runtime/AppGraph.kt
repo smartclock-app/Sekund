@@ -32,7 +32,9 @@ import uk.dnpk.sekund.runtime.relay.RelayClient
 import uk.dnpk.sekund.runtime.relay.RelayWebhooks
 import uk.dnpk.sekund.runtime.relay.ServerSignIns
 import uk.dnpk.sekund.protocol.config.AppConfig
+import uk.dnpk.sekund.runtime.config.ConfigFileWatcher
 import uk.dnpk.sekund.runtime.config.ConfigRepository
+import uk.dnpk.sekund.runtime.config.LiveConfigReload
 import uk.dnpk.sekund.runtime.api.DeviceApi
 import uk.dnpk.sekund.runtime.api.LanApiServer
 import uk.dnpk.sekund.runtime.api.PlatformInfo
@@ -154,6 +156,14 @@ class AppGraph(
     /** Loads auth provider definitions (built-in and the user's), and installs or removes the user's. */
     val authProviderFiles: AuthProviderFiles = AuthProviderFiles(paths.authProvidersDir, auth)
 
+    /** Applies hand edits to config.json, `widgets/` and `auth-providers/` while the app runs. */
+    val liveConfig: LiveConfigReload = LiveConfigReload(
+        changes = ConfigFileWatcher(paths).changes(),
+        config = config,
+        reloadWidgets = { declarative.reloadIfChanged() },
+        reloadAuthProviders = { authProviderFiles.reloadIfChanged() },
+    )
+
     /** Problems found in auth provider files, shown on the Accounts screen. */
     val authProblems: StateFlow<List<String>> = authProviderFiles.problems
 
@@ -253,6 +263,7 @@ class AppGraph(
             declarative.load()
             val imported = legacyImport.importFileIfLegacy()
             config.load { imported ?: defaultConfig }
+            liveConfig.start(scope)
             instances.follow(config.config)
             followDisplay()
             followNetwork()

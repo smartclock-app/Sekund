@@ -14,6 +14,7 @@ import kotlinx.io.writeString
 import uk.dnpk.sekund.protocol.auth.AuthDefinitionParser
 import uk.dnpk.sekund.protocol.auth.DefinitionIssue
 import uk.dnpk.sekund.protocol.auth.ParsedAuthDefinition
+import uk.dnpk.sekund.runtime.config.folderHash
 
 /**
  * Loads the auth provider definitions into the [AuthRegistry], and installs or removes the user's own
@@ -31,12 +32,29 @@ class AuthProviderFiles(
     private val currentProblems = MutableStateFlow<List<String>>(emptyList())
     private var userFiles: Map<String, Path> = emptyMap()
 
+    /** The [folderHash] of the user's files as last loaded, so [reloadIfChanged] can skip our own writes. */
+    private var loadedHash: String? = null
+
     /** One line per definition file that couldn't be used. Shown on the Accounts screen. */
     val problems: StateFlow<List<String>> = currentProblems
 
     /** Reads every definition again and gives them to the registry. */
     suspend fun load() {
         lock.withLock { loadLocked() }
+    }
+
+    /**
+     * Reads every definition again if the user's files changed since they were last loaded (e.g. after a
+     * hand edit).
+     *
+     * @return true if the files had changed and were reloaded.
+     */
+    suspend fun reloadIfChanged(): Boolean {
+        lock.withLock {
+            if (userFilesHash() == loadedHash) return false
+            loadLocked()
+            return true
+        }
     }
 
     /** True if [id] comes from the user's own file rather than being built in. */
@@ -78,10 +96,13 @@ class AuthProviderFiles(
     }
 
     private suspend fun loadLocked() {
+        loadedHash = userFilesHash()
         val loaded = loader.load()
         for (problem in loaded.problems) log.w { "Auth provider problem: $problem" }
         currentProblems.value = loaded.problems
         userFiles = loaded.userFiles
         registry.setProviders(loaded.providers)
     }
+
+    private fun userFilesHash(): String = folderHash(fileSystem, folder) { name -> name.endsWith(".auth.json") }
 }

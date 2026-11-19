@@ -16,6 +16,7 @@ import uk.dnpk.sekund.protocol.declarative.DeclarativeDefinition
 import uk.dnpk.sekund.protocol.declarative.DeclarativeParser
 import uk.dnpk.sekund.protocol.declarative.DefinitionKind
 import uk.dnpk.sekund.protocol.declarative.ParsedDeclarativeDefinition
+import uk.dnpk.sekund.runtime.config.folderHash
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
 import uk.dnpk.sekund.sdk.plugin.SekundPlugin
 
@@ -67,9 +68,26 @@ class DeclarativeWidgets(
     /** One line per file that couldn't be used, and why. */
     val problems: StateFlow<List<String>> = currentProblems
 
+    /** The [folderHash] of the user's files as last loaded, so [reloadIfChanged] can skip our own writes. */
+    private var loadedHash: String? = null
+
     /** Reads everything again and updates the registry. */
     suspend fun load() {
         lock.withLock { loadLocked() }
+    }
+
+    /**
+     * Reads everything again if the user's files changed since they were last loaded (e.g. after a hand
+     * edit). Reloading recreates the affected instances, so it's skipped when nothing changed.
+     *
+     * @return true if the files had changed and were reloaded.
+     */
+    suspend fun reloadIfChanged(): Boolean {
+        lock.withLock {
+            if (userFilesHash() == loadedHash) return false
+            loadLocked()
+            return true
+        }
     }
 
     fun find(id: String): LoadedDefinition? = current.value.firstOrNull { loaded -> loaded.id == id }
@@ -113,6 +131,7 @@ class DeclarativeWidgets(
     }
 
     private suspend fun loadLocked() {
+        loadedHash = userFilesHash()
         val byId = linkedMapOf<String, LoadedDefinition>()
         val problems = mutableListOf<String>()
 
@@ -149,6 +168,8 @@ class DeclarativeWidgets(
         }
         into[definition.manifest.id] = LoadedDefinition(definition, file, text)
     }
+
+    private fun userFilesHash(): String = folderHash(fileSystem, folder) { name -> name.endsWith(".json") }
 
     private fun fileNameFor(definition: DeclarativeDefinition): String = when (definition.kind) {
         DefinitionKind.Widget -> "${definition.manifest.id}.widget.json"

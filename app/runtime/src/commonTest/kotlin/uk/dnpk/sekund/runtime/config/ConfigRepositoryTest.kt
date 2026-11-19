@@ -107,4 +107,69 @@ class ConfigRepositoryTest {
         assertEquals(5, backups.size)
         assertEquals("config-2026-01-01T00-02-00Z.json", backups.first()) // the two oldest were deleted
     }
+
+    @Test
+    fun `reloading after our own write does nothing`() = runTest {
+        val paths = newTestPaths()
+        val repository = ConfigRepository(paths)
+        repository.load { defaults }
+        repository.update { config -> config.copy(orientation = Orientation.Portrait) }
+
+        assertEquals(ReloadResult.Unchanged, repository.reload())
+    }
+
+    @Test
+    fun `a hand edit is applied by reload`() = runTest {
+        val paths = newTestPaths()
+        val repository = ConfigRepository(paths)
+        repository.load { defaults }
+
+        writeText(paths.configFile, """{ "orientation": "portrait" }""")
+
+        assertEquals(ReloadResult.Reloaded, repository.reload())
+        assertEquals(Orientation.Portrait, repository.config.value.orientation)
+        assertNull(repository.loadProblem.value)
+    }
+
+    @Test
+    fun `a broken hand edit keeps the last good config and is never overwritten`() = runTest {
+        val paths = newTestPaths()
+        val repository = ConfigRepository(paths)
+        repository.load { defaults }
+        repository.update { config -> config.copy(orientation = Orientation.Portrait) }
+
+        val broken = """{ "orientation": "portrait", """
+        writeText(paths.configFile, broken)
+
+        assertEquals(ReloadResult.Invalid, repository.reload())
+        assertEquals(Orientation.Portrait, repository.config.value.orientation)
+        assertNotNull(repository.loadProblem.value)
+        assertFalse(repository.update { config -> config.copy(clockFace = "other") })
+        assertEquals(broken, readText(paths.configFile))
+
+        // Fixing the file clears the problem and allows saving again.
+        writeText(paths.configFile, """{ "orientation": "landscape" }""")
+        assertEquals(ReloadResult.Reloaded, repository.reload())
+        assertNull(repository.loadProblem.value)
+        assertTrue(repository.update { config -> config.copy(clockFace = "other") })
+    }
+
+    @Test
+    fun `saving picks up a hand edit that wasn't reloaded yet instead of overwriting it`() = runTest {
+        val paths = newTestPaths()
+        val repository = ConfigRepository(paths)
+        repository.load { defaults }
+        val etagBefore = repository.etag
+
+        writeText(paths.configFile, """{ "orientation": "portrait" }""")
+        val result = repository.updateIfMatch(etagBefore) { config -> config.copy(clockFace = "other") }
+
+        // The caller hadn't seen the hand edit, so their change is refused rather than overwriting it.
+        assertTrue(result is ConditionalUpdate.Conflict)
+        assertEquals(Orientation.Portrait, repository.config.value.orientation)
+
+        repository.update { config -> config.copy(clockFace = "other") }
+        assertEquals(Orientation.Portrait, repository.config.value.orientation)
+        assertEquals("other", repository.config.value.clockFace)
+    }
 }
