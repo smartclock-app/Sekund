@@ -11,6 +11,13 @@ kotlin {
             enable = true
         }
     }
+
+    sourceSets {
+        commonMain.dependencies {
+            // Draws QR codes (QrCode component).
+            implementation(libs.qrose)
+        }
+    }
 }
 
 // The generated `Res` class (used to load the bundled fonts in SekundFonts).

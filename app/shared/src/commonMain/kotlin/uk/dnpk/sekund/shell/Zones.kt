@@ -94,7 +94,7 @@ fun Sidebar(
             UpdateCard(update, state.update.install, onInstall = onInstallUpdate)
         }
         for (alert in state.alerts.values) {
-            MessageCard(title = alert.title, message = alert.subtitle)
+            MessageCard(title = alert.title, message = alert.subtitle, qrCode = alert.qrCode)
         }
         for (instanceId in state.config.layout.sidebar) {
             InstanceSlot(state, instanceId, WidgetLocation.Sidebar, onExpand, onLongPress)

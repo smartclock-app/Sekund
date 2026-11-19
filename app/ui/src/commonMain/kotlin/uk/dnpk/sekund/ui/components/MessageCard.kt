@@ -3,6 +3,7 @@ package uk.dnpk.sekund.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -46,10 +47,12 @@ enum class MessageKind {
 
 /**
  * A card with a coloured icon, a title and an optional message, for status, problems and
- * empty states.
+ * empty states. With [qrCode], a QR code of that text (usually a link) is shown below, so a phone
+ * can open it; it needs no focus or tap, so it works on a TV too.
  *
  * ```
  * MessageCard("Weather couldn't start", message = "Check the API key", kind = MessageKind.Error)
+ * MessageCard("Sign in to Google", message = "Go to google.com/device and enter ABCD-EFGH", qrCode = "https://google.com/device")
  * ```
  */
 @Composable
@@ -58,6 +61,7 @@ fun MessageCard(
     message: String? = null,
     kind: MessageKind = MessageKind.Info,
     modifier: Modifier = Modifier,
+    qrCode: String? = null,
 ) {
     val colors = Sekund.theme.colors
     val tint = kind.color(colors)
@@ -73,7 +77,13 @@ fun MessageCard(
                 if (message != null) {
                     Text(message, style = Sekund.type.body, color = colors.onCardMuted)
                 }
+                if (qrCode != null) {
+                    QrCode(qrCode, size = QR_SIZE, modifier = Modifier.padding(top = 8.dp))
+                }
             }
         }
     }
 }
+
+/** Big enough to scan from a couple of metres away, small enough for the sidebar. */
+private val QR_SIZE = 160.dp
