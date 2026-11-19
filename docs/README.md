@@ -3,6 +3,7 @@
 **Setting up a display**
 - [Android](android.md): tablets and TV boxes, device owner and kiosk mode.
 - [Desktop and Raspberry Pi](desktop.md): packages, kiosk with cage, screen on/off commands.
+- [Editing config.json](config.md): live changes, mistakes, autocomplete with `config.schema.json`.
 - [Updates](updates.md): how devices update themselves.
 - [The Sekund server](server.md) (optional): remote access, webhooks, server-managed sign-ins.
 

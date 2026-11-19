@@ -15,6 +15,10 @@ import kotlinx.io.readString
 import kotlinx.io.writeString
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import uk.dnpk.sekund.protocol.SekundPrettyJson
 import uk.dnpk.sekund.runtime.AppPaths
 import uk.dnpk.sekund.runtime.auth.urlSafeBase64
@@ -209,7 +213,14 @@ class ConfigRepository(
     }
 
     private fun writeFile(config: AppConfig) {
-        val text = ConfigJson.encodeToString(AppConfig.serializer(), config) + "\n"
+        // "$schema" goes first, so editors find config.schema.json. Reading ignores it (unknown keys are skipped).
+        val withSchema = buildJsonObject {
+            put("\$schema", ConfigSchema.REFERENCE)
+            for ((key, value) in ConfigJson.encodeToJsonElement(AppConfig.serializer(), config).jsonObject) {
+                put(key, value)
+            }
+        }
+        val text = ConfigJson.encodeToString(JsonObject.serializer(), withSchema) + "\n"
         writeText(paths.configFile, text)
         lastKnownHash = contentHash(text)
     }

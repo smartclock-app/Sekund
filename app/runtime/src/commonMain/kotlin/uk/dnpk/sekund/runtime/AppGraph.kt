@@ -34,6 +34,7 @@ import uk.dnpk.sekund.runtime.relay.ServerSignIns
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.runtime.config.ConfigFileWatcher
 import uk.dnpk.sekund.runtime.config.ConfigRepository
+import uk.dnpk.sekund.runtime.config.ConfigSchemaWriter
 import uk.dnpk.sekund.runtime.config.LiveConfigReload
 import uk.dnpk.sekund.runtime.api.DeviceApi
 import uk.dnpk.sekund.runtime.api.LanApiServer
@@ -164,6 +165,9 @@ class AppGraph(
         reloadAuthProviders = { authProviderFiles.reloadIfChanged() },
     )
 
+    /** Keeps config.schema.json (for editing config.json by hand) in step with the installed plugins. */
+    private val schemaWriter: ConfigSchemaWriter = ConfigSchemaWriter(paths)
+
     /** Problems found in auth provider files, shown on the Accounts screen. */
     val authProblems: StateFlow<List<String>> = authProviderFiles.problems
 
@@ -264,6 +268,7 @@ class AppGraph(
             val imported = legacyImport.importFileIfLegacy()
             config.load { imported ?: defaultConfig }
             liveConfig.start(scope)
+            followCatalogForSchema()
             instances.follow(config.config)
             followDisplay()
             followNetwork()
@@ -271,6 +276,13 @@ class AppGraph(
             updater.start()
             startApi()
             relay.follow(config.config.map { appConfig -> appConfig.server.url })
+        }
+    }
+
+    /** Rewrites config.schema.json now and whenever the set of plugins (and so the catalog) changes. */
+    private fun followCatalogForSchema() {
+        scope.launch {
+            registry.version.collect { schemaWriter.write(api.catalog()) }
         }
     }
 

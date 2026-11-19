@@ -1,0 +1,336 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Sekund config.json",
+    "description": "Sekund's settings. Changes made here apply as soon as the file is saved.",
+    "type": "object",
+    "properties": {
+        "$schema": {
+            "type": "string",
+            "description": "Where editors find this schema. Leave it as it is."
+        },
+        "version": {
+            "type": "integer",
+            "description": "Format version of this file. Sekund updates it; don't change it by hand.",
+            "default": 1
+        },
+        "orientation": {
+            "description": "Which way round the screen is.",
+            "enum": [
+                "landscape",
+                "portrait"
+            ],
+            "default": "landscape"
+        },
+        "clock": {
+            "type": "object",
+            "description": "How times are shown, everywhere in the app.",
+            "properties": {
+                "use24Hour": {
+                    "type": "boolean",
+                    "description": "Show times as 13:00 rather than 1:00 pm.",
+                    "default": false
+                },
+                "showSeconds": {
+                    "type": "boolean",
+                    "description": "Show seconds on the clock.",
+                    "default": true
+                }
+            },
+            "additionalProperties": false
+        },
+        "clockFace": {
+            "type": "string",
+            "description": "The id of the instance (of a clock face type) shown in the main square.",
+            "default": "clock"
+        },
+        "layout": {
+            "type": "object",
+            "description": "Which instances appear where, in order, by instance id.",
+            "properties": {
+                "main": {
+                    "type": "array",
+                    "description": "Widgets in the main area.",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "sidebar": {
+                    "type": "array",
+                    "description": "Widgets in the sidebar.",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "instances": {
+            "type": "array",
+            "description": "Every configured widget, clock face and source. The layout refers to them by id.",
+            "items": {
+                "$ref": "#/$defs/instance"
+            }
+        },
+        "api": {
+            "type": "object",
+            "description": "The device API used by the companion app. Changes apply after a restart.",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "description": "Let the companion app find and control this device.",
+                    "default": true
+                },
+                "port": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "default": 8080
+                },
+                "deviceName": {
+                    "type": "string",
+                    "description": "Shown in the companion app when it finds this device.",
+                    "default": "Sekund"
+                }
+            },
+            "additionalProperties": false
+        },
+        "updates": {
+            "type": "object",
+            "description": "Checking for and installing new versions of Sekund.",
+            "properties": {
+                "installAutomatically": {
+                    "type": "boolean",
+                    "description": "Install new versions without waiting for a tap.",
+                    "default": false
+                },
+                "checkEvery": {
+                    "type": "string",
+                    "description": "How often to look for a new version (at least 5m). For example \"30m\" or \"1h 30m\".",
+                    "pattern": "^\\d+(\\.\\d+)?(d|h|m|s|ms)( \\d+(\\.\\d+)?(d|h|m|s|ms))*$",
+                    "default": "6h"
+                }
+            },
+            "additionalProperties": false
+        },
+        "server": {
+            "type": "object",
+            "description": "The optional Sekund server (see docs/server.md).",
+            "properties": {
+                "url": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "description": "The server's address, e.g. https://sekund.example.org, or null for none."
+                }
+            },
+            "additionalProperties": false
+        },
+        "theme": {
+            "type": "object",
+            "description": "Light or dark mode, when to switch, and design tokens you've changed.",
+            "properties": {
+                "mode": {
+                    "title": "Mode",
+                    "enum": [
+                        "light",
+                        "dark",
+                        "auto"
+                    ],
+                    "default": "light"
+                },
+                "darkFrom": {
+                    "title": "Dark from",
+                    "type": "string",
+                    "default": "22:00"
+                },
+                "darkUntil": {
+                    "title": "Dark until",
+                    "type": "string",
+                    "default": "07:00"
+                },
+                "overrides": {
+                    "type": "object",
+                    "description": "Design tokens that replace the built-in ones. Leave a token out to use the built-in value.",
+                    "properties": {
+                        "light": {
+                            "type": "object",
+                            "title": "Colours in light mode only",
+                            "properties": {
+                                "accent": {
+                                    "title": "Accent",
+                                    "type": "string",
+                                    "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+                                    "default": "#0A84FF"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "dark": {
+                            "type": "object",
+                            "title": "Colours in dark mode only",
+                            "properties": {
+                                "accent": {
+                                    "title": "Accent",
+                                    "type": "string",
+                                    "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+                                    "default": "#5AC8FA"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "cardRadius": {
+                            "title": "Card corners",
+                            "type": "integer",
+                            "default": 20,
+                            "minimum": 0
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        }
+    },
+    "additionalProperties": false,
+    "$defs": {
+        "instance": {
+            "type": "object",
+            "required": [
+                "id",
+                "type"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "Unique name for this instance, e.g. \"weather-leeds\". The layout uses it."
+                },
+                "type": {
+                    "type": "string",
+                    "description": "What this is an instance of, e.g. \"weather\"."
+                },
+                "settings": {
+                    "type": "object"
+                },
+                "refreshInterval": {
+                    "type": "string",
+                    "description": "How often this instance refreshes, overriding its own choice. For example \"30m\" or \"1h 30m\".",
+                    "pattern": "^\\d+(\\.\\d+)?(d|h|m|s|ms)( \\d+(\\.\\d+)?(d|h|m|s|ms))*$"
+                }
+            },
+            "additionalProperties": false,
+            "oneOf": [
+                {
+                    "title": "Weather",
+                    "properties": {
+                        "type": {
+                            "const": "weather"
+                        },
+                        "settings": {
+                            "$ref": "#/$defs/settings-weather"
+                        }
+                    }
+                },
+                {
+                    "title": "Calendar",
+                    "properties": {
+                        "type": {
+                            "const": "calendar"
+                        },
+                        "settings": {
+                            "$ref": "#/$defs/settings-calendar"
+                        }
+                    }
+                }
+            ]
+        },
+        "settings-weather": {
+            "type": "object",
+            "title": "Weather",
+            "properties": {
+                "postcode": {
+                    "title": "Postcode",
+                    "type": "string",
+                    "default": ""
+                },
+                "days": {
+                    "title": "Days",
+                    "type": "integer",
+                    "default": 3,
+                    "minimum": 1,
+                    "maximum": 7
+                },
+                "units": {
+                    "title": "Units",
+                    "enum": [
+                        "metric",
+                        "imperial"
+                    ],
+                    "default": "metric"
+                },
+                "every": {
+                    "title": "Refresh",
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d+)?(d|h|m|s|ms)( \\d+(\\.\\d+)?(d|h|m|s|ms))*$",
+                    "default": "30m"
+                }
+            },
+            "required": [
+                "postcode"
+            ],
+            "additionalProperties": false
+        },
+        "settings-calendar": {
+            "type": "object",
+            "title": "Calendar",
+            "properties": {
+                "sources": {
+                    "title": "Calendars",
+                    "type": "array",
+                    "description": "Instance ids (of calendarSource types).",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hide": {
+                    "title": "Hide titles",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [
+                        "Busy"
+                    ]
+                },
+                "accent": {
+                    "title": "Accent",
+                    "description": "Bar colour",
+                    "type": "string",
+                    "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+                    "default": "#0A84FF"
+                },
+                "compact": {
+                    "title": "Compact",
+                    "type": "boolean",
+                    "default": false
+                },
+                "feeds": {
+                    "title": "Feeds",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "account": {
+                                "title": "Account",
+                                "type": "string",
+                                "description": "The id of a connected google account."
+                            }
+                        },
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "additionalProperties": false
+        }
+    }
+}

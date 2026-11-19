@@ -25,6 +25,7 @@ import uk.dnpk.sekund.protocol.config.LayoutConfig
 import uk.dnpk.sekund.protocol.config.ThemeConfig
 import uk.dnpk.sekund.protocol.declarative.DefinitionKind
 import uk.dnpk.sekund.runtime.AppGraph
+import uk.dnpk.sekund.runtime.theme.ThemeDescriptors
 import uk.dnpk.sekund.runtime.config.ConditionalUpdate
 import uk.dnpk.sekund.runtime.config.ConfigEdits
 import uk.dnpk.sekund.runtime.config.JsonMergePatch
@@ -76,7 +77,9 @@ class DeviceApi(
         registry = graph.registry,
         auth = graph.auth,
         problems = graph.declarative.problems.value + graph.authProviderFiles.problems.value,
-        theme = graph.theme.descriptor(),
+        // Straight from the registry rather than the theme controller's copy, which follows plugin changes
+        // a moment later: config.schema.json is rebuilt the instant the plugins change.
+        theme = ThemeDescriptors.build(graph.registry.themeTokens()),
     )
 
     // ---- Config ---------------------------------------------------------------------------------

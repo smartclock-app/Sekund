@@ -25,6 +25,10 @@ data class AppPaths(
     val configFile: Path
         get() = Path(configDir, "config.json")
 
+    /** The JSON Schema for config.json, so editors can autocomplete it (written by ConfigSchemaWriter). */
+    val configSchemaFile: Path
+        get() = Path(configDir, "config.schema.json")
+
     val backupDir: Path
         get() = Path(configDir, "backups")
 
