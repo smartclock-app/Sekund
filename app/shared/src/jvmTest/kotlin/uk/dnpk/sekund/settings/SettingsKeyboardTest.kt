@@ -9,7 +9,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -18,6 +23,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
+import uk.dnpk.sekund.ui.components.sekundTextField
 import uk.dnpk.sekund.ui.theme.SekundTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,11 +61,32 @@ class SettingsKeyboardTest {
         waitForIdle()
         assertEquals(2, backs)
     }
+
+    @Test
+    fun aTextBoxIsOneStopAndOkStartsTyping() = runComposeUiTest {
+        val back = DirectNavigationEventInput()
+        setContent { TestPage(back, onBack = {}, withTextBox = true) }
+
+        // Down goes onto the text box (one stop), then past it, without getting stuck typing.
+        onNodeWithText("24-hour clock").performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Name").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Config folder").assertIsFocused()
+
+        // Back up to it, OK starts editing (the box itself takes focus), Down leaves again.
+        onNodeWithText("Config folder").performKeyInput { pressKey(Key.DirectionUp) }
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNode(hasSetTextAction()).assertIsFocused()
+        onNode(hasSetTextAction()).performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Config folder").assertIsFocused()
+    }
 }
 
 @Composable
-private fun TestPage(backInput: DirectNavigationEventInput, onBack: () -> Unit) {
+private fun TestPage(backInput: DirectNavigationEventInput, onBack: () -> Unit, withTextBox: Boolean = false) {
     var on by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
     val backOwner = rememberNavigationEventDispatcherOwner(parent = null)
     DisposableEffect(backOwner) {
         backOwner.navigationEventDispatcher.addInput(backInput)
@@ -73,6 +100,15 @@ private fun TestPage(backInput: DirectNavigationEventInput, onBack: () -> Unit) 
                         on = checked
                     }
                     RowDivider()
+                    if (withTextBox) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { typed -> name = typed },
+                            label = { Text("Name") },
+                            singleLine = true,
+                            modifier = Modifier.sekundTextField(),
+                        )
+                    }
                     SettingsRow(title = "Config folder", subtitle = "/somewhere")
                 }
             }

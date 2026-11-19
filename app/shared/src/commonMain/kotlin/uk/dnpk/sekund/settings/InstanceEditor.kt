@@ -21,6 +21,7 @@ import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.runtime.config.ConfigEdits
 import uk.dnpk.sekund.runtime.instances.RunningInstance
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
+import uk.dnpk.sekund.ui.components.sekundTextField
 import uk.dnpk.sekund.ui.components.ErrorCard
 import uk.dnpk.sekund.ui.components.SekundButton
 import uk.dnpk.sekund.ui.components.SekundButtonStyle
@@ -95,7 +96,7 @@ internal fun InstanceEditor(
                 singleLine = true,
                 shape = fieldShape,
                 colors = sekundFieldColors(),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.sekundTextField().fillMaxWidth(),
             )
         }
     }

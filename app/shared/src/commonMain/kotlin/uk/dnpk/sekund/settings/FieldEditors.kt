@@ -27,6 +27,7 @@ import uk.dnpk.sekund.protocol.settings.FieldDescriptor
 import uk.dnpk.sekund.protocol.settings.SettingsDefaults
 import uk.dnpk.sekund.protocol.settings.SettingsIssue
 import uk.dnpk.sekund.sdk.settings.ColorHex
+import uk.dnpk.sekund.ui.components.sekundTextField
 import uk.dnpk.sekund.ui.components.SekundButton
 import uk.dnpk.sekund.ui.components.SekundButtonStyle
 import uk.dnpk.sekund.ui.components.SekundCard
@@ -49,7 +50,7 @@ internal fun TextEditor(field: FieldDescriptor.Text, value: JsonObject, onChange
         minLines = if (field.multiline) 3 else 1,
         shape = fieldShape,
         colors = sekundFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.sekundTextField().fillMaxWidth(),
     )
 }
 
@@ -78,7 +79,7 @@ internal fun NumberEditor(field: FieldDescriptor.Number, value: JsonObject, onCh
         singleLine = true,
         shape = fieldShape,
         colors = sekundFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.sekundTextField().fillMaxWidth(),
     )
 }
 
@@ -151,7 +152,7 @@ internal fun DurationEditor(field: FieldDescriptor.Duration, value: JsonObject, 
         singleLine = true,
         shape = fieldShape,
         colors = sekundFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.sekundTextField().fillMaxWidth(),
     )
 }
 
@@ -184,7 +185,7 @@ internal fun ColorEditor(field: FieldDescriptor.Color, value: JsonObject, onChan
             singleLine = true,
             shape = fieldShape,
             colors = sekundFieldColors(),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.sekundTextField().weight(1f),
         )
         if (parsed != null) {
             Box(
@@ -216,7 +217,7 @@ internal fun TextListEditor(field: FieldDescriptor.TextList, value: JsonObject, 
         minLines = 3,
         shape = fieldShape,
         colors = sekundFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.sekundTextField().fillMaxWidth(),
     )
 }
 

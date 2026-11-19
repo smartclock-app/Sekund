@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import uk.dnpk.sekund.protocol.api.CompanionLinks
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.runtime.relay.RelayStatus
+import uk.dnpk.sekund.ui.components.sekundTextField
 import uk.dnpk.sekund.ui.components.QrCode
 import uk.dnpk.sekund.ui.components.SekundButton
 import uk.dnpk.sekund.ui.components.SekundButtonStyle
@@ -51,7 +52,7 @@ internal fun ServerSection(
                 singleLine = true,
                 shape = fieldShape,
                 colors = sekundFieldColors(),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.sekundTextField().weight(1f),
             )
             SekundButton(
                 text = "Save",

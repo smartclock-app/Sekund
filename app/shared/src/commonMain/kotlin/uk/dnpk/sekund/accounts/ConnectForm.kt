@@ -40,6 +40,7 @@ import uk.dnpk.sekund.runtime.services.AlertCenter
 import uk.dnpk.sekund.settings.SekundChip
 import uk.dnpk.sekund.settings.fieldShape
 import uk.dnpk.sekund.settings.sekundFieldColors
+import uk.dnpk.sekund.ui.components.sekundTextField
 import uk.dnpk.sekund.ui.components.QrCode
 import uk.dnpk.sekund.ui.components.SekundButton
 import uk.dnpk.sekund.ui.components.SekundButtonStyle
@@ -126,7 +127,7 @@ fun ConnectForm(
                     singleLine = true,
                     shape = fieldShape,
                     colors = sekundFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.sekundTextField().fillMaxWidth(),
                 )
             }
 
@@ -143,7 +144,7 @@ fun ConnectForm(
                         visualTransformation = PasswordVisualTransformation(),
                         shape = fieldShape,
                         colors = sekundFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.sekundTextField().fillMaxWidth(),
                     )
                     SekundButton(text = "Connect", enabled = !busy && secret.isNotBlank(), onClick = {
                         attempt {
@@ -169,7 +170,7 @@ fun ConnectForm(
                                 singleLine = true,
                                 shape = fieldShape,
                                 colors = sekundFieldColors(),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.sekundTextField().fillMaxWidth(),
                             )
                             OutlinedTextField(
                                 value = clientSecret,
@@ -179,7 +180,7 @@ fun ConnectForm(
                                 visualTransformation = PasswordVisualTransformation(),
                                 shape = fieldShape,
                                 colors = sekundFieldColors(),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.sekundTextField().fillMaxWidth(),
                             )
                         }
                         SekundButton(text = "Get a sign-in code", enabled = !busy, onClick = {

@@ -20,8 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
 import uk.dnpk.sekund.protocol.config.Orientation
 import uk.dnpk.sekund.runtime.instances.valueFor
 import uk.dnpk.sekund.sdk.clock.ClockFace
@@ -73,7 +75,10 @@ fun Shell(
     val sidebarFocus = remember { FocusRequester() }
     val mainFocus = remember { FocusRequester() }
     val showingShellOnly = !isCovered && !menuOpen && expandedInstanceId == null
-    LaunchedEffect(showingShellOnly) {
+    // Also ask again when a touch screen starts getting D-pad/keyboard input: under touch, widget
+    // cards can't take focus (Android rules), so focus would otherwise be stuck on the main panel.
+    val usingKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    LaunchedEffect(showingShellOnly, usingKeys) {
         if (showingShellOnly) {
             requestFocusWhenReady(listOf(sidebarFocus, mainFocus))
         }
