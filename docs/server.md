@@ -94,7 +94,8 @@ Environment variables win over the file.
 1. On the device: **Settings → Sekund server**, enter the server's address, Save. (Or set
    `"server": {"url": "https://sekund.example.org"}` in config.json.)
 2. The device shows a claim code, e.g. `K7QM-3XRP` (also written to its log, handy for a Raspberry Pi set up
-   over SSH).
+   over SSH), with a QR code of `sekundcompanion://claim?server=<url>&code=<code>` so the companion can
+   scan it instead of typing.
 3. Signed in to the server, the companion sends the code (`POST /v1/devices/claim`). The device now belongs
    to you and keeps a device token (encrypted) for later connections.
 

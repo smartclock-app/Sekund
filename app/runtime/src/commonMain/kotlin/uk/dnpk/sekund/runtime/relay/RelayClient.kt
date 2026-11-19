@@ -27,6 +27,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import uk.dnpk.sekund.protocol.API_VERSION
 import uk.dnpk.sekund.protocol.SekundJson
+import uk.dnpk.sekund.protocol.api.CompanionLinks
 import uk.dnpk.sekund.protocol.api.DeviceEvent
 import uk.dnpk.sekund.protocol.relay.RelayMessage
 import uk.dnpk.sekund.runtime.auth.secrets.SecretStore
@@ -211,7 +212,12 @@ class RelayClient(
 
     private fun waitingToBeClaimed(message: RelayMessage.ClaimCode) {
         val where = if (message.serverUrl.isEmpty()) "the companion app" else "the companion app, signed in to ${message.serverUrl}"
-        alerts.show(ALERT_OWNER, Alert(title = "Claim this Sekund: ${message.code}", subtitle = "Enter the code in $where."))
+        val alert = Alert(
+            title = "Claim this Sekund: ${message.code}",
+            subtitle = "Scan the code or enter it in $where.",
+            qrCode = CompanionLinks.claim(message.serverUrl, message.code),
+        )
+        alerts.show(ALERT_OWNER, alert)
         // Also logged, for screens nobody is looking at (e.g. setting up a Raspberry Pi over SSH).
         log.i { "Waiting to be claimed: enter ${message.code} in $where" }
         currentStatus.value = RelayStatus.WaitingToBeClaimed(message.code, message.serverUrl, parseInstant(message.expiresAt))

@@ -1,6 +1,7 @@
 package uk.dnpk.sekund.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,8 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import uk.dnpk.sekund.protocol.api.CompanionLinks
 import uk.dnpk.sekund.protocol.config.AppConfig
 import uk.dnpk.sekund.runtime.relay.RelayStatus
+import uk.dnpk.sekund.ui.components.QrCode
 import uk.dnpk.sekund.ui.components.SekundButton
 import uk.dnpk.sekund.ui.components.SekundButtonStyle
 import uk.dnpk.sekund.ui.theme.Sekund
@@ -59,6 +62,27 @@ internal fun ServerSection(
                     edit { current -> current.copy(server = current.server.copy(url = url)) }
                 },
             )
+        }
+        if (status is RelayStatus.WaitingToBeClaimed) {
+            ClaimCode(status)
+        }
+    }
+}
+
+/** The claim code, big, with a QR code the companion can scan instead of typing it. */
+@Composable
+private fun ClaimCode(status: RelayStatus.WaitingToBeClaimed) {
+    val theme = Sekund.theme
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = theme.cardPadding, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(theme.spacing),
+    ) {
+        QrCode(CompanionLinks.claim(status.serverUrl, status.code), size = 160.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Claim code", style = Sekund.type.body, color = theme.colors.onCardMuted)
+            Text(status.code, style = Sekund.type.display, color = theme.colors.onCard)
+            Text("Scan it with the companion app, or type the code in.", style = Sekund.type.body, color = theme.colors.onCardMuted)
         }
     }
 }

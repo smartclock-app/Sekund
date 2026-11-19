@@ -109,7 +109,9 @@ class RelayClientTest {
         server.send(RelayMessage.ClaimCode("K7QM-3XRP", "2030-01-01T00:00:00Z", "https://sekund.example.org"))
         val waiting = withTimeout(5.seconds) { client.status.first { status -> status is RelayStatus.WaitingToBeClaimed } }
         assertEquals("K7QM-3XRP", (waiting as RelayStatus.WaitingToBeClaimed).code)
-        assertTrue(alerts.alerts.value.getValue(RelayClient.ALERT_OWNER).title.contains("K7QM-3XRP"))
+        val claimAlert = alerts.alerts.value.getValue(RelayClient.ALERT_OWNER)
+        assertTrue(claimAlert.title.contains("K7QM-3XRP"))
+        assertEquals("sekundcompanion://claim?server=https%3A%2F%2Fsekund.example.org&code=K7QM-3XRP", claimAlert.qrCode)
 
         server.send(RelayMessage.Claimed("device-token"))
         server.send(RelayMessage.Welcome(owner = "sam", oauthProviders = listOf("google"), webhooks = true))
