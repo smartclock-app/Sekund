@@ -93,8 +93,12 @@ class AccountFlows(
         lock.withLock {
             val signIn = deviceSignIns[flowId]
             if (signIn != null) return deviceFlow(flowId, signIn)
-            return authCodeFlows[flowId] ?: throw ApiProblem.notFound("No sign-in called '$flowId'")
+            val known = authCodeFlows[flowId]
+            if (known != null) return known
         }
+        // Started on the device's own screen, which showed it as a QR code for the companion.
+        val startedOnDevice = authCodes.find(flowId) ?: throw ApiProblem.notFound("No sign-in called '$flowId'")
+        return AccountFlow.AuthorizationCode(startedOnDevice.flowId, startedOnDevice.authorizeUrl, startedOnDevice.redirectUri, startedOnDevice.expiresAt.toString())
     }
 
     private suspend fun serverFlow(signIn: ServerSignIn): AccountFlow = when (val status = signIn.status.value) {

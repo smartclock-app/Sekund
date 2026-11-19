@@ -74,6 +74,8 @@ fun App(graph: AppGraph, onQuit: (() -> Unit)? = null) {
                 auth = graph.auth,
                 alerts = graph.alerts,
                 serverSignIns = graph.serverSignIns,
+                authCodes = graph.authCodeSignIns,
+                deviceId = graph.api.identity.id,
                 problems = authProblems,
                 onClose = { accountsOpen = false },
             )

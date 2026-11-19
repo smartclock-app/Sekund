@@ -1,6 +1,8 @@
 package uk.dnpk.sekund.runtime.auth
 
 import io.ktor.http.URLBuilder
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import uk.dnpk.sekund.protocol.auth.AuthMethodDefinition
@@ -11,13 +13,26 @@ import kotlin.time.Instant
 /**
  * The start of an authorization-code sign-in: open [authorizeUrl] in a browser (on the phone, through
  * the companion app), then pass the `code` and `state` it comes back with to [AuthCodeSignIns.complete].
+ *
+ * @property status how it's going, for a screen that waits for the companion to finish it.
  */
-data class AuthCodeRequest(
+class AuthCodeRequest(
     val flowId: String,
     val authorizeUrl: String,
     val redirectUri: String,
     val expiresAt: Instant,
+    val status: StateFlow<AuthCodeStatus>,
 )
+
+/** Where an authorization-code sign-in has got to. */
+sealed class AuthCodeStatus {
+    /** Waiting for the browser part (done on the phone). */
+    data object Waiting : AuthCodeStatus()
+
+    data class Connected(val account: ConnectedAccount) : AuthCodeStatus()
+
+    data class Failed(val reason: String) : AuthCodeStatus()
+}
 
 /**
  * Authorization-code sign-ins (with PKCE) that have been started but not finished.
@@ -41,6 +56,8 @@ class AuthCodeSignIns(private val registry: AuthRegistry) {
         val pkce: Pkce?,
         val expiresAt: Instant,
         val reconnect: String?,
+        val request: AuthCodeRequest,
+        val status: MutableStateFlow<AuthCodeStatus>,
     )
 
     /**
@@ -83,11 +100,31 @@ class AuthCodeSignIns(private val registry: AuthRegistry) {
 
         val flowId = randomUrlSafe(12)
         val expiresAt = registry.clock.now() + 10.minutes
+        val status = MutableStateFlow<AuthCodeStatus>(AuthCodeStatus.Waiting)
+        val request = AuthCodeRequest(flowId, url.buildString(), redirectUri, expiresAt, status)
         lock.withLock {
             forgetExpired()
-            pending[flowId] = Pending(definition, method, methodIndex, fields, startingCredential, redirectUri, state, pkce, expiresAt, reconnect)
+            pending[flowId] = Pending(definition, method, methodIndex, fields, startingCredential, redirectUri, state, pkce, expiresAt, reconnect, request, status)
         }
-        return AuthCodeRequest(flowId, url.buildString(), redirectUri, expiresAt)
+        return request
+    }
+
+    /**
+     * Starts a sign-in from the device's own screen, with the companion app's OAuth client (the
+     * provider's `companion` settings). The device then shows a QR code of
+     * `sekundcompanion://auth?device=…&flow=…` (see CompanionLinks) and the companion does the rest.
+     */
+    suspend fun startForCompanion(providerId: String, methodIndex: Int, fields: Map<String, String>, reconnect: String? = null): AuthCodeRequest {
+        val method = registry.requireProvider(providerId).methods.getOrNull(methodIndex)
+        val companion = (method as? AuthMethodDefinition.OAuthAuthorizationCode)?.companion
+            ?: error("$providerId has no companion app sign-in")
+        return start(providerId, methodIndex, fields, clientId = companion.clientId, clientSecret = null, redirectUri = companion.redirectUri, reconnect = reconnect)
+    }
+
+    /** A sign-in that's still waiting, or null if it's unknown, finished or expired. */
+    suspend fun find(flowId: String): AuthCodeRequest? = lock.withLock {
+        forgetExpired()
+        pending[flowId]?.request
     }
 
     /**
@@ -124,14 +161,20 @@ class AuthCodeSignIns(private val registry: AuthRegistry) {
         )
         val tokens = answer.tokens()
         val accessToken = tokens.accessToken
-        if (!answer.isSuccess || accessToken == null) error("${flow.definition.name} refused the sign-in (${answer.describe()})")
+        if (!answer.isSuccess || accessToken == null) {
+            val reason = "${flow.definition.name} refused the sign-in (${answer.describe()})"
+            flow.status.value = AuthCodeStatus.Failed(reason)
+            error(reason)
+        }
 
         val credential = flow.startingCredential.copy(
             accessToken = accessToken,
             refreshToken = tokens.refreshToken,
             expiresAtEpochSeconds = registry.expiryFrom(tokens.expiresIn),
         )
-        return registry.saveSignIn(flow.definition, flow.methodIndex, flow.fields, credential, flow.reconnect)
+        val account = registry.saveSignIn(flow.definition, flow.methodIndex, flow.fields, credential, flow.reconnect)
+        flow.status.value = AuthCodeStatus.Connected(account)
+        return account
     }
 
     /** Must be called with [lock] held. */

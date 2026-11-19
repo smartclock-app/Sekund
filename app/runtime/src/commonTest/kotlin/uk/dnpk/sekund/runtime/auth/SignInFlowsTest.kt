@@ -111,4 +111,37 @@ class SignInFlowsTest {
         val state = Url(request.authorizeUrl).parameters["state"]!!
         assertFailsWith<IllegalArgumentException> { signIns.complete(request.flowId, "code", state) }
     }
+
+    @Test
+    fun `a sign-in started on the device uses the companion's client and reports when it's done`() = runTest {
+        val rig = AuthTestRig(backgroundScope) { request ->
+            assertTrue(bodyText(request).contains("redirect_uri=sekundcompanion%3A%2F%2Foauth"))
+            respondJson("""{"access_token": "tok", "expires_in": 3600}""")
+        }
+        rig.addProvider(EXAMPLE_OAUTH.replace(
+            "\"client\": { \"mode\": \"fixed\", \"id\": \"sekund-test\" }",
+            "\"client\": { \"mode\": \"fixed\", \"id\": \"sekund-test\" }, \"companion\": { \"clientId\": \"companion-app\", \"redirectUri\": \"sekundcompanion://oauth\" }",
+        ))
+        val signIns = AuthCodeSignIns(rig.registry)
+
+        val request = signIns.startForCompanion("example", 0, emptyMap())
+        val url = Url(request.authorizeUrl)
+        assertEquals("companion-app", url.parameters["client_id"])
+        assertEquals("sekundcompanion://oauth", url.parameters["redirect_uri"])
+        assertEquals(AuthCodeStatus.Waiting, request.status.value)
+        // The companion looks the sign-in up by the id in the QR code.
+        assertEquals(request.authorizeUrl, signIns.find(request.flowId)?.authorizeUrl)
+
+        signIns.complete(request.flowId, "the-code", url.parameters["state"]!!)
+
+        assertIs<AuthCodeStatus.Connected>(request.status.value)
+        assertNull(signIns.find(request.flowId))
+    }
+
+    @Test
+    fun `a provider without a companion client can't be started from the device`() = runTest {
+        val rig = AuthTestRig(backgroundScope) { respond("") }
+        rig.addProvider(EXAMPLE_OAUTH)
+        assertFailsWith<IllegalStateException> { AuthCodeSignIns(rig.registry).startForCompanion("example", 0, emptyMap()) }
+    }
 }

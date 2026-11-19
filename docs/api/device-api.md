@@ -267,6 +267,11 @@ provider's extra fields (e.g. `instance_url`). `reconnect` updates an existing a
   4. When the browser comes back to `redirectUri`, send its `code` and `state` to
      `POST /v1/accounts/flows/{flowId}/code`.
   5. The device checks `state`, swaps the code for tokens and answers `connected`. Flows expire after 10 minutes.
+
+  Started on the device's own screen instead (only for providers whose method has a `companion` client:
+  `{"clientId", "redirectUri"}`), the device does step 1 itself with that client and shows a QR code of
+  `sekundcompanion://auth?device=<id>&flow=<flowId>`. The companion opens it, reads the flow with
+  `GET /v1/accounts/flows/{flowId}` and carries on from step 3.
 - **Signing in through the server** (`oauth2.authorizationCode` with `"client": {"mode": "byoOrServer"}`, when the
   provider is in `GET /v1/device`'s `serverSignIns`): `POST /v1/accounts` with `"viaServer": true` (no
   `redirectUri` or client needed). The answer is `openUrl`; open its `url` anywhere (the device also shows it
@@ -337,7 +342,10 @@ is out of scope here.
    routes (`/instances`, `/layout`) and `PATCH` over `PUT`.
 5. **Accounts:** list and remove; connect with each `AccountFlow` kind, including the companion-assisted
    authorization-code steps. Register a redirect (custom scheme or app link) per provider client, and handle
-   the deep link `sekundcompanion://auth?device=<id>&flow=<flowId>` (planned: the device will show it as a QR).
+   the deep link `sekundcompanion://auth?device=<id>&flow=<flowId>`. The device shows it as a QR code when
+   someone starts a browser sign-in on its own screen (for providers with a `companion` client): fetch
+   `GET /v1/accounts/flows/{flowId}`, open its `authorizeUrl`, then send the redirect's `code` and `state` to
+   `POST /v1/accounts/flows/{flowId}/code`.
 6. **Events:** keep `WS /v1/events` open while a device screen is visible; refresh views on `configChanged`,
    `instancesChanged` and `accountsChanged`; show `accountsChanged` progress during sign-in.
 7. **Definitions:** install declarative widgets (paste, file or URL) and auth providers with `PUT`, showing
@@ -345,7 +353,9 @@ is out of scope here.
 8. **Legacy import:** offer to send an old config.json to `POST /v1/import/legacy` and show its `notes`.
 9. **Server (optional):** sign up / sign in to a Sekund server, claim devices with the code they show, and
    use the same client with the base URL `https://<server>/v1/devices/{deviceId}` and the server session
-   token. Offer `viaServer` sign-ins for providers in `serverSignIns`. See [docs/server.md](../server.md).
+   token. Offer `viaServer` sign-ins for providers in `serverSignIns`. A device waiting to be claimed shows
+   `sekundcompanion://claim?server=<url>&code=<code>` as a QR code; handle that deep link too. See
+   [docs/server.md](../server.md).
 
 ## Not yet available
 

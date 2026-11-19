@@ -22,9 +22,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import uk.dnpk.sekund.protocol.api.CompanionLinks
 import uk.dnpk.sekund.protocol.auth.AuthMethodDefinition
 import uk.dnpk.sekund.protocol.auth.AuthProviderDefinition
 import uk.dnpk.sekund.protocol.auth.ClientMode
+import uk.dnpk.sekund.runtime.auth.AuthCodeRequest
+import uk.dnpk.sekund.runtime.auth.AuthCodeSignIns
+import uk.dnpk.sekund.runtime.auth.AuthCodeStatus
 import uk.dnpk.sekund.runtime.auth.AuthRegistry
 import uk.dnpk.sekund.runtime.auth.ConnectedAccount
 import uk.dnpk.sekund.runtime.auth.DeviceSignIn
@@ -36,7 +40,9 @@ import uk.dnpk.sekund.runtime.services.AlertCenter
 import uk.dnpk.sekund.settings.SekundChip
 import uk.dnpk.sekund.settings.fieldShape
 import uk.dnpk.sekund.settings.sekundFieldColors
+import uk.dnpk.sekund.ui.components.QrCode
 import uk.dnpk.sekund.ui.components.SekundButton
+import uk.dnpk.sekund.ui.components.SekundButtonStyle
 import uk.dnpk.sekund.ui.components.SekundCard
 import uk.dnpk.sekund.ui.theme.Sekund
 
@@ -46,8 +52,9 @@ import uk.dnpk.sekund.ui.theme.Sekund
  * Shows the provider's extra fields (e.g. server address), then what its sign-in method needs:
  * - API key / token: a box to paste it in,
  * - device code: the user's own client id/secret if the provider needs them, then the code to enter,
- * - browser sign-in: a link (and QR code) from the Sekund server when it can sign in to the provider,
- *   otherwise a note that it's done from the companion app.
+ * - browser sign-in: a link (and QR code) from the Sekund server when it can sign in to the provider;
+ *   and/or, when the provider has a companion client, a QR code the companion app scans to do the
+ *   browser part on the phone; otherwise a note that it's done from the companion app.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -55,6 +62,8 @@ fun ConnectForm(
     auth: AuthRegistry,
     alerts: AlertCenter,
     serverSignIns: ServerSignIns,
+    authCodes: AuthCodeSignIns,
+    deviceId: String,
     definition: AuthProviderDefinition,
     reconnect: ConnectedAccount?,
     onDone: () -> Unit,
@@ -71,6 +80,7 @@ fun ConnectForm(
     var busy by remember { mutableStateOf(false) }
     var deviceSignIn by remember { mutableStateOf<DeviceSignIn?>(null) }
     var serverSignIn by remember { mutableStateOf<ServerSignIn?>(null) }
+    var companionSignIn by remember { mutableStateOf<AuthCodeRequest?>(null) }
     val serverProviders by serverSignIns.providers.collectAsState()
 
     // Leaving the form cancels a device sign-in that's still waiting.
@@ -192,16 +202,34 @@ fun ConnectForm(
                 }
 
                 is AuthMethodDefinition.OAuthAuthorizationCode -> {
-                    val current = serverSignIn
+                    val throughServer = serverSignIn
+                    val throughCompanion = companionSignIn
                     // serverProviders is read so this updates when the server connects or goes away.
                     val serverCanDoIt = definition.id in serverProviders && serverSignIns.canSignIn(definition.id, methodIndex)
-                    if (current != null) {
-                        ServerSignInProgress(current, onDone = onDone)
-                    } else if (serverCanDoIt) {
-                        Text("Sign in on your phone, through your Sekund server.", style = Sekund.type.body, color = colors.onCard)
-                        SekundButton(text = "Get a sign-in link", enabled = !busy, onClick = {
-                            attempt { serverSignIn = serverSignIns.start(definition.id, methodIndex, fieldValues.toMap(), reconnect?.id) }
-                        })
+                    val companionCanDoIt = method.companion != null
+                    if (throughServer != null) {
+                        ServerSignInProgress(throughServer, onDone = onDone)
+                    } else if (throughCompanion != null) {
+                        CompanionSignInProgress(throughCompanion, deviceId, onDone = onDone)
+                    } else if (serverCanDoIt || companionCanDoIt) {
+                        if (serverCanDoIt) {
+                            Text("Sign in on your phone, through your Sekund server.", style = Sekund.type.body, color = colors.onCard)
+                            SekundButton(text = "Get a sign-in link", enabled = !busy, onClick = {
+                                attempt { serverSignIn = serverSignIns.start(definition.id, methodIndex, fieldValues.toMap(), reconnect?.id) }
+                            })
+                        }
+                        if (companionCanDoIt) {
+                            Text("Sign in on your phone, with the Sekund companion app.", style = Sekund.type.body, color = colors.onCard)
+                            SekundButton(
+                                text = "Show a code for the companion app",
+                                // The server's link is the simpler way, so it gets the main button.
+                                style = if (serverCanDoIt) SekundButtonStyle.Tonal else SekundButtonStyle.Primary,
+                                enabled = !busy,
+                                onClick = {
+                                    attempt { companionSignIn = authCodes.startForCompanion(definition.id, methodIndex, fieldValues.toMap(), reconnect?.id) }
+                                },
+                            )
+                        }
                     } else {
                         Text(
                             "${definition.name} needs a web browser to sign in. Connect it from the Sekund companion app on your phone.",
@@ -253,6 +281,24 @@ private fun ServerSignInProgress(signIn: ServerSignIn, onDone: () -> Unit) {
             SekundButton(text = "Done", onClick = onDone)
         }
         is ServerSignInStatus.Failed -> Text(current.reason, style = Sekund.type.body, color = colors.error)
+    }
+}
+
+/** The QR code for the companion app, until it finishes the sign-in on the phone. */
+@Composable
+private fun CompanionSignInProgress(request: AuthCodeRequest, deviceId: String, onDone: () -> Unit) {
+    val status by request.status.collectAsState()
+    val colors = Sekund.theme.colors
+    when (val current = status) {
+        AuthCodeStatus.Waiting -> {
+            Text("Scan this with your phone's camera or the Sekund companion app.", style = Sekund.type.body, color = colors.onCardMuted)
+            QrCode(CompanionLinks.auth(deviceId, request.flowId), size = 200.dp)
+        }
+        is AuthCodeStatus.Connected -> {
+            Text("Connected ${current.account.label}.", style = Sekund.type.body, color = colors.onCard)
+            SekundButton(text = "Done", onClick = onDone)
+        }
+        is AuthCodeStatus.Failed -> Text(current.reason, style = Sekund.type.body, color = colors.error)
     }
 }
 

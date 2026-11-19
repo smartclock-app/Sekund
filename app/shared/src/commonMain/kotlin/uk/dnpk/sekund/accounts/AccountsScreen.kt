@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+import uk.dnpk.sekund.runtime.auth.AuthCodeSignIns
 import uk.dnpk.sekund.runtime.auth.AuthRegistry
 import uk.dnpk.sekund.runtime.auth.ConnectedAccount
 import uk.dnpk.sekund.runtime.relay.ServerSignIns
@@ -34,12 +35,15 @@ import uk.dnpk.sekund.ui.theme.Sekund
  * the back arrow then returns to the list, and from the list closes the screen.
  *
  * @param problems broken auth provider files, so a typo in a user's `*.auth.json` is visible somewhere.
+ * @param deviceId this device's id, put in the QR code a companion scans to finish a browser sign-in.
  */
 @Composable
 fun AccountsScreen(
     auth: AuthRegistry,
     alerts: AlertCenter,
     serverSignIns: ServerSignIns,
+    authCodes: AuthCodeSignIns,
+    deviceId: String,
     problems: List<String>,
     onClose: () -> Unit,
 ) {
@@ -60,6 +64,8 @@ fun AccountsScreen(
                 auth = auth,
                 alerts = alerts,
                 serverSignIns = serverSignIns,
+                authCodes = authCodes,
+                deviceId = deviceId,
                 definition = targetProvider,
                 reconnect = reconnect,
                 onDone = { connecting = null },
