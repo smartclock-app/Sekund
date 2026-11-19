@@ -16,6 +16,8 @@ kotlin {
         commonMain.dependencies {
             // Draws QR codes (QrCode component).
             implementation(libs.qrose)
+            // Back button / gesture / Esc (SekundBackHandler).
+            api(libs.navigationevent.compose)
         }
     }
 }

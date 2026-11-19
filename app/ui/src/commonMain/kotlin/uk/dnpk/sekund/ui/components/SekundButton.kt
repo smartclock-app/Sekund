@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -46,7 +47,8 @@ fun SekundButton(
 ) {
     val colors = Sekund.theme.colors
     val padding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-    val sizedModifier = modifier.heightIn(min = 52.dp)
+    // The ring is pill-shaped like the buttons; it shows while a remote or keyboard has focus here.
+    val sizedModifier = modifier.sekundFocusRing(shape = RoundedCornerShape(50)).heightIn(min = 52.dp)
 
     // The same label for every style: optional icon, then the text.
     val label: @Composable () -> Unit = {
