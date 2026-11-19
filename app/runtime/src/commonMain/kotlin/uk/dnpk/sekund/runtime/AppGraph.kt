@@ -44,6 +44,8 @@ import uk.dnpk.sekund.runtime.discovery.ServiceAdvertiser
 import uk.dnpk.sekund.runtime.legacy.LegacyImport
 import uk.dnpk.sekund.runtime.logging.LogBuffer
 import uk.dnpk.sekund.runtime.logging.LogFile
+import uk.dnpk.sekund.runtime.logging.SentryLogWriter
+import uk.dnpk.sekund.runtime.diagnostics.ErrorReporting
 import uk.dnpk.sekund.protocol.API_VERSION
 import uk.dnpk.sekund.runtime.declarative.DeclarativeWidgets
 import uk.dnpk.sekund.runtime.instances.InstanceManager
@@ -186,6 +188,17 @@ class AppGraph(
 
     val time: SystemTimeService = SystemTimeService(scope, timePreferences)
 
+    /**
+     * Crashes and logged errors to the developer's Sentry project, in builds that have one and while
+     * config.json's `diagnostics.sendErrorReports` is on (docs/diagnostics.md).
+     */
+    val errorReporting: ErrorReporting = ErrorReporting(
+        release = platform.appVersion,
+        environment = platform.name,
+        config = config.config,
+        scope = scope,
+    )
+
     /** Light/dark mode and the user's token changes: what the UI draws with (`theme.tokens`). */
     val theme: ThemeController = ThemeController(
         config = config.config,
@@ -227,6 +240,7 @@ class AppGraph(
             wakeUps = wakeUpsFrom(events),
             displayIsOn = displayIsOn,
             webhooks = webhooks,
+            errorReports = errorReporting,
         ),
         appScope = scope,
     )
@@ -256,6 +270,7 @@ class AppGraph(
      */
     fun start(): Job {
         Logger.addLogWriter(logBuffer)
+        Logger.addLogWriter(SentryLogWriter(errorReporting))
         LogFile(paths.logDir).follow(logBuffer, scope)
         log.i { "Starting Sekund. Config folder: ${paths.configDir}" }
         for (problem in registry.problems) {
@@ -267,6 +282,8 @@ class AppGraph(
             declarative.load()
             val imported = legacyImport.importFileIfLegacy()
             config.load { imported ?: defaultConfig }
+            // Only now: config.json may say not to send error reports.
+            errorReporting.start()
             liveConfig.start(scope)
             followCatalogForSchema()
             instances.follow(config.config)

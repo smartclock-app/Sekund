@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import uk.dnpk.sekund.runtime.AppPaths
 import uk.dnpk.sekund.runtime.auth.AuthRegistry
+import uk.dnpk.sekund.runtime.diagnostics.ErrorReports
 import uk.dnpk.sekund.runtime.relay.RelayWebhooks
 import uk.dnpk.sekund.runtime.services.AlertCenter
 import uk.dnpk.sekund.runtime.services.OverlayCenter
@@ -20,6 +21,7 @@ import kotlin.time.Clock
  * @property displayIsOn while false, instances stop refreshing.
  * @property auth connected accounts; each instance gets a [uk.dnpk.sekund.runtime.auth.PluginAuthAccess] view of it.
  * @property webhooks webhook URLs through the Sekund server; each instance gets its own view of it.
+ * @property errorReports where instance crashes are reported, tagged with the plugin and type.
  */
 class SharedServices(
     val paths: AppPaths,
@@ -33,4 +35,5 @@ class SharedServices(
     val displayIsOn: StateFlow<Boolean>,
     val webhooks: RelayWebhooks = RelayWebhooks(),
     val clock: Clock = Clock.System,
+    val errorReports: ErrorReports = ErrorReports.None,
 )

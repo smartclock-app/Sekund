@@ -16,6 +16,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import uk.dnpk.sekund.protocol.plugin.PluginManifest
 import uk.dnpk.sekund.protocol.config.InstanceConfig
+import co.touchlab.kermit.Severity
+import uk.dnpk.sekund.runtime.diagnostics.ErrorReports
 import uk.dnpk.sekund.runtime.newTestPaths
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
 import uk.dnpk.sekund.runtime.services.AlertCenter
@@ -90,8 +92,19 @@ private object FakeTime : TimeService {
 private fun note(id: String, text: String) =
     InstanceConfig(id = id, type = "note", settings = JsonObject(mapOf("text" to JsonPrimitive(text))))
 
+/** Remembers every error reported, with its tags. */
+private class RecordingReports : ErrorReports {
+    val errors = mutableListOf<Pair<String, Map<String, String>>>()
+    override val isSending: Boolean = true
+    override fun error(throwable: Throwable?, message: String, tags: Map<String, String>) {
+        errors.add(Pair(message, tags))
+    }
+    override fun breadcrumb(severity: Severity, tag: String, message: String) {}
+}
+
 class InstanceManagerTest {
     private val alerts = AlertCenter()
+    private val reports = RecordingReports()
 
     private val registry = PluginRegistry(listOf(NotePlugin))
 
@@ -107,6 +120,7 @@ class InstanceManagerTest {
             auth = AuthRegistry(HttpClient(MockEngine { respondOk() }), InMemorySecretStore(), AccountsFile(newTestPaths().accountsFile), alerts, backgroundScope),
             wakeUps = MutableSharedFlow(),
             displayIsOn = MutableStateFlow(true),
+            errorReports = reports,
         ),
         appScope = backgroundScope,
     )
@@ -164,6 +178,18 @@ class InstanceManagerTest {
         assertIs<RunningInstance.Failed>(manager.instances.value["x"])
         assertEquals("boom", assertIs<RunningInstance.Failed>(manager.instances.value["y"]).reason)
         assertEquals("fine", manager.instances.value["z"].widget().context.settings)
+    }
+
+    @Test
+    fun `a crashing plugin is reported with its plugin and type, never its settings`() = runTest {
+        val manager = manager()
+
+        manager.apply(listOf(note("y", "explode")))
+
+        val (message, tags) = reports.errors.single()
+        assertEquals("Couldn't create 'y'", message)
+        assertEquals(mapOf("plugin" to "notes", "instance.type" to "note"), tags)
+        assertFalse("explode" in tags.values)
     }
 
     @Test

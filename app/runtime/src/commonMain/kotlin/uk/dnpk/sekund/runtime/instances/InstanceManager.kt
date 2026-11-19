@@ -131,8 +131,12 @@ class InstanceManager(
 
         // Each instance gets its own scope. SupervisorJob: one failing coroutine doesn't cancel the others.
         // The handler logs crashes in background work instead of taking the whole app down.
+        val crashTags = crashTagsFor(config, manifest)
         val crashLogger = CoroutineExceptionHandler { _, error ->
-            log.e(error) { "Background work in '${config.id}' crashed" }
+            val message = "Background work in '${config.id}' crashed"
+            // Reported before logging, so the report carries the tags (the log doesn't send it again).
+            services.errorReports.error(error, message, crashTags)
+            log.e(error) { message }
         }
         val scope = CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]) + crashLogger)
 
@@ -169,11 +173,22 @@ class InstanceManager(
             val value = contribution.create(context)
             return RunningInstance.Ready(config, contribution.point, value, issues, scope, contribution, refreshNow = { context.refresher.refreshNow() })
         } catch (error: Exception) {
-            log.e(error) { "Couldn't create '${config.id}'" }
+            val message = "Couldn't create '${config.id}'"
+            services.errorReports.error(error, message, crashTags)
+            log.e(error) { message }
             scope.cancel()
             return RunningInstance.Failed(config, error.message ?: "Couldn't start (${error::class.simpleName})", contribution)
         }
     }
+
+    /**
+     * What an error report about an instance is tagged with: its plugin and type, never its settings
+     * (they can hold addresses, names and other personal details).
+     */
+    private fun crashTagsFor(config: InstanceConfig, manifest: PluginManifest?): Map<String, String> = mapOf(
+        "plugin" to (manifest?.id ?: config.type),
+        "instance.type" to config.type,
+    )
 
     private fun declaredProviders(manifest: PluginManifest?): Set<String> {
         if (manifest == null) return emptySet()

@@ -14,6 +14,11 @@ kotlin {
     }
 
     sourceSets {
+        // Code for the Sentry Java SDK, which Android and desktop both use: compiled into each of them.
+        // (Kotlin has no ready-made "Android and desktop JVM" source set to put it in.)
+        jvmMain { kotlin.srcDir("src/jvmAndAndroidMain/kotlin") }
+        androidMain { kotlin.srcDir("src/jvmAndAndroidMain/kotlin") }
+
         commonMain.dependencies {
             api(project(":app:sdk"))
             api(libs.kotlinx.io.core)       // multiplatform file access (config.json, storage, logs)

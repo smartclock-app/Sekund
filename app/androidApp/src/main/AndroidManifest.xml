@@ -39,6 +39,10 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- Sentry would otherwise start itself before the app does. Sekund starts it (ErrorReporting)
+             only when the build has a DSN and config.json allows it; see docs/diagnostics.md. -->
+        <meta-data android:name="io.sentry.auto-init" android:value="false" />
+
         <!-- singleTask: there's only ever one Sekund screen, also when it's opened as Home. -->
         <activity
             android:exported="true"
