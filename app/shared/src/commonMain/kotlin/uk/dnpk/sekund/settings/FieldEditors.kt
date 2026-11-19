@@ -2,7 +2,6 @@ package uk.dnpk.sekund.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +30,7 @@ import uk.dnpk.sekund.sdk.settings.ColorHex
 import uk.dnpk.sekund.ui.components.SekundButton
 import uk.dnpk.sekund.ui.components.SekundButtonStyle
 import uk.dnpk.sekund.ui.components.SekundCard
+import uk.dnpk.sekund.ui.components.sekundFocusable
 import uk.dnpk.sekund.ui.theme.Sekund
 import kotlin.time.Duration
 
@@ -94,17 +94,19 @@ private fun numberProblem(text: String, field: FieldDescriptor.Number): String? 
 @Composable
 internal fun ToggleEditor(field: FieldDescriptor.Toggle, value: JsonObject, onChange: (JsonObject) -> Unit) {
     val checked = JsonFields.toggle(value, field.key, field.default)
-    // Tapping anywhere on the line flips the switch, which is easier with a finger or a remote.
+    // Tapping anywhere on the line (or OK on it) flips the switch, which is easier with a finger or a remote.
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable { onChange(JsonFields.withToggle(value, field.key, !checked)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .sekundFocusable(onClick = { onChange(JsonFields.withToggle(value, field.key, !checked)) }, zoom = false),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(labelOf(field), style = Sekund.type.body, color = Sekund.theme.colors.onCard)
             val description = field.description
             if (description != null) Text(description, style = Sekund.type.caption, color = Sekund.theme.colors.onCardMuted)
         }
-        SekundSwitch(checked = checked, onChange = { on -> onChange(JsonFields.withToggle(value, field.key, on)) })
+        SekundSwitch(checked = checked)
     }
 }
 
