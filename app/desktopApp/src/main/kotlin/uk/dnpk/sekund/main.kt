@@ -69,7 +69,8 @@ fun main(args: Array<String>) {
             kiosk = kiosk,
             // Shows an "Offline" badge while this address doesn't answer.
             connectivityCheckUrl = PlatformServices.GOOGLE_CONNECTIVITY_CHECK,
-            // Opens a verified update's installer for the user to confirm.
+            // Installs a verified update: by itself on a Linux kiosk (the .deb's install helper), otherwise by
+            // opening its installer for someone to confirm.
             updateInstaller = DesktopUpdateInstaller(),
             openBrowser = if (shortcuts.canOpenBrowser()) shortcuts::openBrowser else null,
             // Shows an exported diagnostics zip in the file manager.
