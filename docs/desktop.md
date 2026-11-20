@@ -74,7 +74,8 @@ This turns a Pi into a dedicated display: it boots straight into Sekund with no 
    sudo apt install ./sekund_1.0.0_arm64.deb cage
    ```
 
-   Sekund lands in `/opt/sekund` (the program is `/opt/sekund/bin/Sekund`).
+   Sekund lands in `/opt/sekund` (the program is `/opt/sekund/bin/Sekund`). The package also lets the
+   `sekund` user install later updates by itself (see [Updates](#updates)).
 3. Create a user for it, allowed to use the screen and input devices:
 
    ```sh
@@ -126,9 +127,34 @@ itself, once a minute, and more often while it's offline. The **Offline** badge 
 
 ## Updates
 
-A verified update is opened with the system, which shows its installer (see [updates.md](updates.md)). On a Pi
-running cage there's nothing to open a `.deb` with, so for now install updates over SSH with
-`sudo apt install ./sekund_<version>_arm64.deb` and `sudo systemctl restart sekund-kiosk`.
+Sekund downloads an update and checks its signature (see [updates.md](updates.md)), then:
+
+- **Linux, running as the user `sekund`** (the [Raspberry Pi set-up](#raspberry-pi-set-up)): it installs by
+  itself, with no one at the screen. The `.deb` ships two files for this, both owned by root:
+  - `/opt/sekund/lib/install-update`, which installs a `.deb` with `apt-get install -y` and then restarts the
+    `sekund-kiosk` service if it's running, so the new version starts.
+  - `/etc/sudoers.d/sekund-update`, which lets the user `sekund` run that script, and nothing else, as root
+    without a password.
+
+  Sekund runs `sudo -n /opt/sekund/lib/install-update <file>`. The script only accepts a file whose real
+  path (after following links) is a `.deb` directly in `~sekund/.cache/sekund/updates/`, where Sekund
+  downloads updates, and whose package name is `sekund`. It copies the file somewhere only root can write
+  before installing it, so it can't be swapped halfway through.
+- **Anywhere else** (another Linux user, macOS, Windows), or if the script fails: the file is opened with the
+  system, which shows its installer for someone to confirm. If nothing can open it, the update card says to
+  install it by hand: `sudo apt install ./sekund_<version>_arm64.deb`.
+
+Things to know about the sudo rule:
+
+- It needs `sudo` installed (Raspberry Pi OS has it; a minimal Debian may not: `sudo apt install sudo`).
+- It does nothing unless there's a user called `sekund`.
+- Whoever can run commands as `sekund` can install any package called `sekund` as root, including one they
+  built themselves; Sekund only hands it a download whose signature it has checked, but the script can't tell.
+  Treat the `sekund` account as trusted, and keep SSH logins to it off. To turn silent installs off, delete
+  `/etc/sudoers.d/sekund-update` (it's a conffile, so upgrades leave it deleted unless you reinstall with
+  `--force-confmiss`).
+- Updates install this way with `--data-dir` or `SEKUND_HOME` set only if the download folder is still
+  `~sekund/.cache/sekund/updates`; otherwise the script refuses and Sekund falls back to opening the file.
 
 ## Building the packages
 
@@ -142,7 +168,11 @@ Each release has the Linux packages ready-made (`sekund_<version>_arm64.deb` and
 ./gradlew :app:desktopApp:runDistributable # try the packaged app without installing it
 ```
 
-The version comes from `sekund.version` in `gradle.properties`. On Linux the build needs `fakeroot` and
+The version comes from `sekund.version` in `gradle.properties`. The `.deb`'s Maintainer field comes from
+`sekund.debMaintainer` (e.g. `Sekund <you@example.com>`); set it in `~/.gradle/gradle.properties` or with
+`-Psekund.debMaintainer=...`, or it's just `Sekund`. After jpackage builds the `.deb`,
+`scripts/add-deb-url-handler.sh` (sekund:// links) and `scripts/add-deb-update-helper.sh` (the update script
+and sudo rule above, from `packaging/linux/`) edit it. On Linux the build needs `fakeroot` and
 `binutils` (`sudo apt install fakeroot binutils`).
 
 To build the arm64 `.deb` on an Apple Silicon Mac with Docker, from a copy of the repo (so the Mac's own build
