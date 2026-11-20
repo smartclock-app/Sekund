@@ -62,6 +62,8 @@ fun main(args: Array<String>) {
             // Opens a verified update's installer for the user to confirm.
             updateInstaller = DesktopUpdateInstaller(),
             openBrowser = if (shortcuts.canOpenBrowser()) shortcuts::openBrowser else null,
+            // Shows an exported diagnostics zip in the file manager.
+            revealFile = if (shortcuts.canRevealFiles()) shortcuts::revealFile else null,
         ),
     )
     graph.start()

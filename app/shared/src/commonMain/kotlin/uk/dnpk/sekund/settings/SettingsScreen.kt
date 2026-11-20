@@ -26,6 +26,9 @@ private sealed class SettingsPage {
 
     /** One part of Appearance: the schedule, a mode's colours, or the sizes. */
     data class Theme(val part: ThemePart) : SettingsPage()
+
+    /** Version, platform, folders, error reports and the diagnostics zip. */
+    data object About : SettingsPage()
 }
 
 /**
@@ -62,6 +65,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
         SettingsPage.Add -> "Add"
         is SettingsPage.Edit -> current.instanceId
         is SettingsPage.Theme -> titleOf(current.part)
+        SettingsPage.About -> "About and diagnostics"
     }
     val onBack = if (page == SettingsPage.Home) onClose else goHome
 
@@ -76,6 +80,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
                 onAdd = { page = SettingsPage.Add },
                 onEdit = { instanceId -> page = SettingsPage.Edit(instanceId) },
                 onOpenTheme = { part -> page = SettingsPage.Theme(part) },
+                onOpenAbout = { page = SettingsPage.About },
             )
             SettingsPage.Add -> AddInstancePage(
                 graph = graph,
@@ -94,6 +99,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
                 edit = edit,
                 onBack = goHome,
             )
+            SettingsPage.About -> AboutPage(graph = graph, edit = edit)
         }
     }
 }
@@ -106,6 +112,7 @@ private fun SettingsHome(
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onOpenTheme: (ThemePart) -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     val config by graph.config.config.collectAsState()
     val instances by graph.instances.instances.collectAsState()
@@ -147,15 +154,12 @@ private fun SettingsHome(
         SettingsLinkRow(title = "Add a widget or source…", onClick = onAdd)
     }
 
-    val reportsAvailable by graph.errorReporting.isAvailable.collectAsState()
-    DiagnosticsSection(config = config, reportsAvailable = reportsAvailable, edit = edit)
-
-    SettingsGroup(title = "Files") {
-        SettingsRow(title = "Config folder", subtitle = graph.paths.configDir.toString())
-        RowDivider()
-        SettingsRow(title = "Widget definitions", subtitle = graph.paths.widgetsDir.toString())
-        RowDivider()
-        SettingsRow(title = "Logs", subtitle = graph.paths.logDir.toString())
+    SettingsGroup(title = null) {
+        SettingsLinkRow(
+            title = "About and diagnostics",
+            subtitle = "Version ${graph.api.platform.appVersion} · folders · error reports · export",
+            onClick = onOpenAbout,
+        )
     }
 }
 
