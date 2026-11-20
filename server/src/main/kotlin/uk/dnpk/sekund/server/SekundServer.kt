@@ -12,6 +12,7 @@ import uk.dnpk.sekund.protocol.relay.RelayMessage
 import uk.dnpk.sekund.server.config.ServerConfig
 import uk.dnpk.sekund.server.db.ServerDatabase
 import uk.dnpk.sekund.server.devices.DeviceStore
+import uk.dnpk.sekund.server.oauth.OAuthFlowStore
 import uk.dnpk.sekund.server.oauth.OAuthHost
 import uk.dnpk.sekund.server.relay.DeviceConnection
 import uk.dnpk.sekund.server.relay.DeviceSocket
@@ -61,7 +62,7 @@ class SekundServer(
     val webhooks: WebhookRelay = WebhookRelay(WebhookStore(database, clock), outbox, config.publicUrl)
 
     /** Signing in to services with the server's own OAuth clients, for devices. */
-    val oauth: OAuthHost = OAuthHost(config.oauth, config.publicUrl, outbox, http, clock)
+    val oauth: OAuthHost = OAuthHost(config.oauth, config.publicUrl, outbox, OAuthFlowStore(database, clock), http, clock)
 
     /** Runs each device's relay WebSocket. */
     val deviceSocket: DeviceSocket = DeviceSocket(
@@ -85,6 +86,8 @@ class SekundServer(
                 try {
                     val messages = outbox.sweep()
                     if (messages > 0) log.info("Dropped $messages message(s) that waited too long for their device")
+                    val signIns = oauth.sweep()
+                    if (signIns > 0) log.info("Forgot $signIns sign-in(s) that were never finished")
                 } catch (error: Exception) {
                     log.warn("Couldn't sweep expired rows: ${error.message}")
                 }

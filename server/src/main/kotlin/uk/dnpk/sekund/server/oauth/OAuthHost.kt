@@ -10,8 +10,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.Parameters
 import io.ktor.http.ParametersBuilder
 import io.ktor.http.URLBuilder
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -25,7 +23,6 @@ import java.security.MessageDigest
 import java.util.Base64
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 
 /**
  * Signing in to services with the server's own OAuth clients, for devices (the "OAuth host"):
@@ -46,24 +43,12 @@ class OAuthHost(
     private val clients: Map<String, OAuthClientConfig>,
     private val publicUrl: String?,
     private val outbox: Outbox,
+    /** Sign-ins in progress (in the database, so they survive a restart). */
+    private val flows: OAuthFlowStore,
     private val http: HttpClient,
     private val clock: Clock = Clock.System,
 ) {
     private val log = LoggerFactory.getLogger("OAuth")
-
-    /** A sign-in that's been started but not finished. */
-    private class Flow(
-        val flowId: String,
-        val deviceId: String,
-        val provider: String,
-        val request: RelayMessage.OAuthStart,
-        val state: String,
-        val codeVerifier: String,
-        val expiresAt: Instant,
-    )
-
-    private val lock = Mutex()
-    private val flows = mutableMapOf<String, Flow>()
 
     /** The provider ids this server can sign in to. */
     val providers: List<String>
@@ -74,7 +59,7 @@ class OAuthHost(
         if (publicUrl == null) return RelayMessage.Error(request.id, "This server has no publicUrl, so it can't host sign-ins")
         if (clients[request.provider] == null) return RelayMessage.Error(request.id, "This server has no OAuth client for '${request.provider}'")
 
-        val flow = Flow(
+        val flow = OAuthFlow(
             flowId = "fl_" + Secrets.randomToken(12),
             deviceId = deviceId,
             provider = request.provider,
@@ -83,10 +68,7 @@ class OAuthHost(
             codeVerifier = Secrets.randomToken(32),
             expiresAt = clock.now() + 10.minutes,
         )
-        lock.withLock {
-            forgetExpired()
-            flows[flow.flowId] = flow
-        }
+        flows.add(flow)
         val url = "$publicUrl/oauth/${request.provider}/start?flow=${flow.flowId}"
         return RelayMessage.OAuthStarted(replyTo = request.id, flowId = flow.flowId, url = url, expiresAt = flow.expiresAt.toString())
     }
@@ -96,10 +78,7 @@ class OAuthHost(
      * the sign-in doesn't exist (or expired).
      */
     suspend fun authorizeRedirect(provider: String, flowId: String): String? {
-        val flow = lock.withLock {
-            forgetExpired()
-            flows[flowId]
-        } ?: return null
+        val flow = flows.find(flowId) ?: return null
         if (flow.provider != provider) return null
         val client = clients[provider] ?: return null
 
@@ -120,11 +99,9 @@ class OAuthHost(
      * tokens and delivers them to the device. Returns a sentence to show in the browser.
      */
     suspend fun callback(provider: String, code: String?, state: String?, error: String?): String {
-        val flow = lock.withLock {
-            val found = flows.values.firstOrNull { candidate -> candidate.state == state && candidate.provider == provider }
-            if (found != null) flows.remove(found.flowId) // each sign-in can finish only once
-            found
-        } ?: return "This sign-in has expired or was already used. Start again on your Sekund."
+        // Taking it out means each sign-in can finish only once.
+        val flow = state?.let { flows.take(provider, it) }
+            ?: return "This sign-in has expired or was already used. Start again on your Sekund."
         if (flow.expiresAt <= clock.now()) return "This sign-in has expired. Start again on your Sekund."
 
         if (error != null || code == null) {
@@ -162,7 +139,10 @@ class OAuthHost(
         return RelayMessage.TokenRefreshed(replyTo = request.id, status = status, body = body)
     }
 
-    private suspend fun fail(flow: Flow, reason: String) {
+    /** Deletes sign-ins that were started but never finished. Returns how many. */
+    fun sweep(): Int = flows.sweep()
+
+    private suspend fun fail(flow: OAuthFlow, reason: String) {
         val id = "of_" + Secrets.randomToken(9)
         outbox.deliver(flow.deviceId, id, RelayMessage.OAuthFailed(id, flow.flowId, reason))
     }
@@ -189,12 +169,6 @@ class OAuthHost(
     }
 
     private fun callbackUrl(provider: String) = "$publicUrl/oauth/$provider/callback"
-
-    /** Must be called with [lock] held. */
-    private fun forgetExpired() {
-        val now = clock.now()
-        flows.entries.removeAll { entry -> entry.value.expiresAt <= now }
-    }
 
     /** What a token endpoint answers (RFC 6749 section 5). */
     @Serializable
