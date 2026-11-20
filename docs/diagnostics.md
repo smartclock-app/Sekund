@@ -1,4 +1,12 @@
-# Error reports
+# Diagnostics
+
+Two ways to help with a problem: **error reports** that release builds send to the developer by themselves,
+and a **diagnostics zip** you export and send yourself.
+
+Settings → **About and diagnostics** shows the version, platform, what the device can do, its folders, the
+error reports switch and the "Export diagnostics" button.
+
+## Error reports
 
 Release builds of Sekund send crashes and errors to the developer's [Sentry](https://sentry.io) project, so
 problems on real devices get noticed and fixed. You can turn this off, and builds without a Sentry project
@@ -17,6 +25,7 @@ problems on real devices get noticed and fixed. You can turn this off, and build
 What is **never** sent:
 
 - query strings: every URL in a report has its `?...` replaced by `?[removed]` (API keys often travel there);
+- the file excerpt in JSON errors (`JSON input: ...`, which can quote a definition's secret), replaced by `[removed]`;
 - the `Authorization` and `Cookie` headers;
 - your IP address, user name or computer name (`sendDefaultPii` and the server name are off);
 - config.json, settings, accounts or their credentials.
@@ -26,13 +35,37 @@ The scrubbing happens on the device, in Sentry's `beforeSend`, before anything l
 
 ## Turning it off
 
-**Settings → Diagnostics → Send error reports**, or in config.json:
+**Settings → About and diagnostics → Send error reports**, or in config.json:
 
 ```json
 "diagnostics": { "sendErrorReports": false }
 ```
 
 It applies straight away. On builds without a Sentry project the setting shows "This build doesn't send any".
+
+## The diagnostics zip
+
+**Settings → About and diagnostics → Export diagnostics** writes `sekund-diagnostics-<time>.zip` to
+`<data>/exports/` and shows the path (the newest 5 are kept). On desktop the file manager opens on it; on
+Android `<data>` is under `Android/data/...`, so copy it with `adb pull <path>`. A paired companion can fetch
+the same zip with `GET /v1/diagnostics.zip` ([device API](api/device-api.md#diagnostics-zip)).
+
+What's in it:
+
+| File | What |
+|---|---|
+| `config.json` | your config |
+| `widgets/*.json` | your declarative widget and photo source definitions |
+| `auth-providers/*.json` | your auth provider definitions (not the built-in ones) |
+| `logs/sekund.log`, `logs/sekund.log.1` | the log and the one before it |
+| `device.json` | what `GET /v1/device` answers: version, platform, capabilities, folders |
+
+What's **never** in it: the secrets folder, connected accounts (`accounts.json`) and their credentials, the
+paired companions (`api-clients.json`) and plugin storage. Everything that goes in is also scrubbed with the
+same rules as error reports, plus: in JSON files, any value whose key mentions a secret, password, token or
+API key (e.g. a fixed OAuth client's `"secret"`) becomes `"[removed]"`. A JSON file that can't be read (a
+broken hand edit) is left out, with a note saying why, since it can't be checked. Look inside before you send
+it anywhere.
 
 ## Where the Sentry project comes from
 

@@ -299,6 +299,13 @@ provider's extra fields (e.g. `instance_url`). `reconnect` updates an existing a
 `GET /v1/logs?tail=200` → `[{at, level, tag, message}]`, oldest first (info and above, at most 500).
 The full log is in `<logs>/sekund.log` on the device.
 
+## Diagnostics zip
+
+`GET /v1/diagnostics.zip` → `application/zip` (`Content-Disposition: attachment; filename=sekund-diagnostics.zip`),
+the same zip as Settings → About and diagnostics → Export diagnostics: `config.json`, `widgets/`,
+`auth-providers/`, `logs/` and `device.json` (what `GET /v1/device` answers). Scrubbed of secrets; see
+[diagnostics.md](../diagnostics.md#the-diagnostics-zip).
+
 ## Events (`WS /v1/events`)
 
 A WebSocket with one JSON message per event. Authenticate with the `Authorization` header, or (because
