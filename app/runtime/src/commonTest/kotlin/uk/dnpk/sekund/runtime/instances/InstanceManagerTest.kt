@@ -14,7 +14,10 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import uk.dnpk.sekund.protocol.auth.AuthDefinitionParser
+import uk.dnpk.sekund.protocol.plugin.AuthRequirement
 import uk.dnpk.sekund.protocol.plugin.PluginManifest
+import uk.dnpk.sekund.protocol.plugin.Requirements
 import uk.dnpk.sekund.protocol.config.InstanceConfig
 import co.touchlab.kermit.Severity
 import uk.dnpk.sekund.runtime.diagnostics.ErrorReports
@@ -39,6 +42,8 @@ import uk.dnpk.sekund.sdk.widget.WidgetLocation
 import uk.dnpk.sekund.runtime.auth.AccountsFile
 import uk.dnpk.sekund.runtime.auth.AuthRegistry
 import uk.dnpk.sekund.runtime.auth.InMemorySecretStore
+import uk.dnpk.sekund.runtime.auth.Credential
+import uk.dnpk.sekund.sdk.settings.AccountRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -107,6 +112,7 @@ class InstanceManagerTest {
     private val reports = RecordingReports()
 
     private val registry = PluginRegistry(listOf(NotePlugin))
+    private lateinit var auth: AuthRegistry
 
     private fun TestScope.manager() = InstanceManager(
         registry = registry,
@@ -117,7 +123,8 @@ class InstanceManagerTest {
             events = SharedEventBus(),
             alerts = alerts,
             overlays = OverlayCenter(),
-            auth = AuthRegistry(HttpClient(MockEngine { respondOk() }), InMemorySecretStore(), AccountsFile(newTestPaths().accountsFile), alerts, backgroundScope),
+            auth = AuthRegistry(HttpClient(MockEngine { respondOk() }), InMemorySecretStore(), AccountsFile(newTestPaths().accountsFile), alerts, backgroundScope)
+                .also { created -> auth = created },
             wakeUps = MutableSharedFlow(),
             displayIsOn = MutableStateFlow(true),
             errorReports = reports,
@@ -248,11 +255,63 @@ class InstanceManagerTest {
         assertIs<RunningInstance.Ready>(manager.instances.value["later"])
         assertSame(a, manager.instances.value["a"].widget())
     }
+
+    @Test
+    fun `a plugin whose sign-in provider is missing is unavailable until the provider is installed`() = runTest {
+        val needsGoogle = Requirements(auth = listOf(AuthRequirement(provider = "google", scopes = listOf("calendar"))))
+        registry.setExtraPlugins(listOf(renamedNotePlugin("google-notes", "google-note", needsGoogle)))
+        val manager = manager()
+        val config = InstanceConfig(id = "g", type = "google-note")
+
+        manager.apply(listOf(config))
+
+        val failed = assertIs<RunningInstance.Failed>(manager.instances.value["g"])
+        assertEquals("Needs the 'google' sign-in provider, which isn't installed", failed.reason)
+
+        auth.setProviders(mapOf("google" to AuthDefinitionParser.parse(GOOGLE_LIKE).definition!!))
+        manager.apply(listOf(config))
+
+        assertIs<RunningInstance.Ready>(manager.instances.value["g"])
+    }
+
+    @Test
+    fun `an instance's scopes are asked for while it runs and released when it stops`() = runTest {
+        val needsGoogle = Requirements(auth = listOf(AuthRequirement(provider = "google", scopes = listOf("calendar"))))
+        registry.setExtraPlugins(listOf(renamedNotePlugin("google-notes", "google-note", needsGoogle)))
+        val manager = manager()
+        auth.setProviders(mapOf("google" to AuthDefinitionParser.parse(GOOGLE_LIKE).definition!!))
+        manager.apply(listOf(InstanceConfig(id = "g", type = "google-note")))
+        val widget = manager.instances.value["g"].widget()
+
+        widget.context.auth.state(AccountRef("google", "acc_1"))
+        assertEquals(listOf("openid", "calendar"), auth.scopesToRequestFor("acc_1"))
+
+        manager.apply(emptyList())
+        assertEquals(listOf("openid"), auth.scopesToRequestFor("acc_1"))
+    }
 }
 
+/** What a reconnect of [accountId] would ask for, given an account granted only `openid`. */
+private suspend fun AuthRegistry.scopesToRequestFor(accountId: String): List<String> {
+    if (account(accountId) == null) {
+        importAccount(accountId, "google", 0, "Test", emptyMap(), Credential(accessToken = "a"))
+    }
+    return scopesToRequest(listOf("openid"), accountId)
+}
+
+/** A minimal OAuth provider called "google", for the provider-availability tests. */
+private const val GOOGLE_LIKE = """
+{
+  "id": "google",
+  "name": "Google",
+  "methods": [{ "type": "bearer" }],
+  "baseUrls": ["https://www.googleapis.com/"]
+}
+"""
+
 /** The note plugin again, under another plugin id and type (as if loaded from a declarative file). */
-private fun renamedNotePlugin(pluginId: String, type: String) = object : SekundPlugin {
-    override val manifest = PluginManifest(id = pluginId, name = pluginId, version = "1")
+private fun renamedNotePlugin(pluginId: String, type: String, requires: Requirements = Requirements()) = object : SekundPlugin {
+    override val manifest = PluginManifest(id = pluginId, name = pluginId, version = "1", requires = requires)
 
     override fun register(registrar: PluginRegistrar) {
         registrar.contribute(
