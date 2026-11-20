@@ -8,6 +8,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.Serializable
@@ -41,8 +42,13 @@ data class GoogleEvent(
     val summary: String? = null,
     val start: GoogleEventTime = GoogleEventTime(),
     val end: GoogleEventTime = GoogleEventTime(),
-    /** "cancelled" for deleted occurrences of a repeating event. */
+    /**
+     * "cancelled" for deleted occurrences of a repeating event, and (in an incremental sync) for any
+     * event deleted since the last sync.
+     */
     val status: String? = null,
+    /** For one occurrence of a repeating event: the repeating event's id. */
+    val recurringEventId: String? = null,
 )
 
 /**
@@ -52,8 +58,27 @@ data class GoogleEvent(
 @Serializable
 data class GoogleEventTime(val date: String? = null, val dateTime: String? = null)
 
+/** [nextSyncToken] comes only with the last page. */
 @Serializable
-private data class EventsPage(val items: List<GoogleEvent> = emptyList())
+private data class EventsPage(
+    val items: List<GoogleEvent> = emptyList(),
+    val nextPageToken: String? = null,
+    val nextSyncToken: String? = null,
+)
+
+/**
+ * The answer of [GoogleCalendarApi.syncEvents].
+ *
+ * @property events every event (full sync), or only what changed since the sync token (incremental sync,
+ *   where deleted events come with status "cancelled").
+ * @property nextSyncToken pass this to the next [GoogleCalendarApi.syncEvents] to get only what changed
+ *   after this answer. Null if Google didn't send one (then the next sync is a full one).
+ */
+data class GoogleEventChanges(val events: List<GoogleEvent>, val nextSyncToken: String?)
+
+/** Google answered 410 Gone: the sync token is too old (or otherwise unusable), so a full sync is needed. */
+class SyncTokenExpiredException(calendarId: String) :
+    Exception("Google's sync token for calendar '$calendarId' has expired")
 
 /**
  * A push notification channel: Google calls [WatchRequest.address] whenever the calendar changes, until
@@ -107,16 +132,40 @@ class GoogleCalendarApi(private val client: HttpClient) {
         return all
     }
 
-    /** The next [max] events of calendar [calendarId] that haven't ended by [from], soonest first. */
-    suspend fun upcomingEvents(calendarId: String, from: Instant, max: Int): List<GoogleEvent> {
-        val response = client.get("$BASE/calendars/${calendarId.encodeURLPathPart()}/events") {
-            parameter("timeMin", from.toString())
-            // Expands repeating events into their occurrences, which is what makes orderBy=startTime allowed.
-            parameter("singleEvents", true)
-            parameter("orderBy", "startTime")
-            parameter("maxResults", max)
+    /**
+     * The events of calendar [calendarId], following every page.
+     *
+     * - Without [syncToken] (a full sync): every event that hasn't ended by [from] and starts before [until].
+     * - With [syncToken] (an incremental sync): only the events that changed since the answer that gave
+     *   that token, deletions included. Google doesn't allow a time range here, so changes outside
+     *   [from]..[until] come too.
+     *
+     * Repeating events are expanded into their occurrences in both cases (`singleEvents` must be the
+     * same in both, or Google refuses the token).
+     *
+     * @throws SyncTokenExpiredException if Google no longer accepts [syncToken].
+     */
+    suspend fun syncEvents(calendarId: String, syncToken: String?, from: Instant, until: Instant): GoogleEventChanges {
+        val all = mutableListOf<GoogleEvent>()
+        var pageToken: String? = null
+        while (true) {
+            val response = client.get("$BASE/calendars/${calendarId.encodeURLPathPart()}/events") {
+                parameter("singleEvents", true)
+                parameter("maxResults", 2500) // Google's largest page
+                if (syncToken != null) {
+                    parameter("syncToken", syncToken)
+                } else {
+                    parameter("timeMin", from.toString())
+                    parameter("timeMax", until.toString())
+                }
+                if (pageToken != null) parameter("pageToken", pageToken)
+            }
+            if (response.status == HttpStatusCode.Gone) throw SyncTokenExpiredException(calendarId)
+            val page = json.decodeFromString<EventsPage>(textOf(response, "calendar '$calendarId'"))
+            all.addAll(page.items)
+            pageToken = page.nextPageToken
+            if (pageToken == null) return GoogleEventChanges(all, page.nextSyncToken)
         }
-        return json.decodeFromString<EventsPage>(textOf(response, "calendar '$calendarId'")).items
     }
 
     /** Asks Google to call [address] whenever calendar [calendarId]'s events change. */

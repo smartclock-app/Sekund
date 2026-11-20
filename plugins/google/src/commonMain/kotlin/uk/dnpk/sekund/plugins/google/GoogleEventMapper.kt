@@ -4,6 +4,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 import uk.dnpk.sekund.sdk.calendar.CalendarEvent
 import uk.dnpk.sekund.sdk.settings.ColorHex
@@ -53,6 +54,34 @@ object GoogleEventMapper {
             )
         }
         return result
+    }
+
+    /**
+     * The events that haven't ended by [now], soonest first (what the API's `orderBy=startTime` used to
+     * do, now done here because a sync can't ask Google for an order). Cancelled events and events
+     * without a usable start or end are dropped. All-day dates are read in [timeZone].
+     */
+    fun upcoming(events: List<GoogleEvent>, now: Instant, timeZone: TimeZone): List<GoogleEvent> {
+        val kept = mutableListOf<Pair<Instant, GoogleEvent>>()
+        for (event in events) {
+            if (event.status == "cancelled") continue
+            val start = toInstant(event.start, timeZone) ?: continue
+            val end = toInstant(event.end, timeZone) ?: continue
+            if (end > now) kept.add(start to event)
+        }
+        return kept.sortedBy { (start, _) -> start }.map { (_, event) -> event }
+    }
+
+    /** The moment [time] starts: midnight in [timeZone] for an all-day date. Null if it can't be read. */
+    private fun toInstant(time: GoogleEventTime, timeZone: TimeZone): Instant? {
+        try {
+            val date = time.date
+            if (date != null) return LocalDate.parse(date).atStartOfDayIn(timeZone)
+            val dateTime = time.dateTime ?: return null
+            return Instant.parse(dateTime)
+        } catch (error: IllegalArgumentException) {
+            return null
+        }
     }
 
     /** An all-day date becomes midnight; a timed one is converted from its UTC offset into [timeZone]. */

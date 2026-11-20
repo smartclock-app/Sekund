@@ -65,7 +65,7 @@ class GoogleCalendarTest {
     }
 
     @Test
-    fun `the api follows calendar list pages and asks for upcoming single events`() = runTest {
+    fun `the api follows calendar list pages and asks for single events in a time range`() = runTest {
         val requested = mutableListOf<String>()
         val client = HttpClient(
             MockEngine { request ->
@@ -82,13 +82,30 @@ class GoogleCalendarTest {
         val api = GoogleCalendarApi(client)
 
         val calendars = api.calendars()
-        val events = api.upcomingEvents("team#1@group.calendar.google.com", Instant.parse("2025-06-18T09:00:00Z"), max = 20)
+        val from = Instant.parse("2025-06-18T09:00:00Z")
+        val events = api.syncEvents("team#1@group.calendar.google.com", syncToken = null, from = from, until = from)
 
         assertEquals(listOf("A", "Bee"), calendars.map { calendar -> calendar.displayName })
-        assertEquals("Lunch", events.single().summary)
+        assertEquals("Lunch", events.events.single().summary)
         val eventsUrl = requested.last()
         assertTrue(eventsUrl.contains("/calendars/team%231@group.calendar.google.com/events"), eventsUrl)
-        assertTrue(eventsUrl.contains("singleEvents=true") && eventsUrl.contains("orderBy=startTime") && eventsUrl.contains("maxResults=20"), eventsUrl)
+        assertTrue(eventsUrl.contains("singleEvents=true") && eventsUrl.contains("timeMin=") && eventsUrl.contains("timeMax="), eventsUrl)
+    }
+
+    @Test
+    fun `upcoming drops ended and cancelled events and sorts by start`() {
+        val now = Instant.parse("2025-06-18T10:00:00Z")
+        val events = listOf(
+            timed("later", "Later", "2025-06-19T09:00:00Z", "2025-06-19T10:00:00Z"),
+            timed("ended", "Ended", "2025-06-18T08:00:00Z", "2025-06-18T09:00:00Z"),
+            timed("now", "Now", "2025-06-18T09:30:00Z", "2025-06-18T10:30:00Z"),
+            timed("gone", "Gone", "2025-06-18T11:00:00Z", "2025-06-18T12:00:00Z").copy(status = "cancelled"),
+            GoogleEvent(id = "today", summary = "Today", start = GoogleEventTime(date = "2025-06-18"), end = GoogleEventTime(date = "2025-06-19")),
+        )
+
+        val upcoming = GoogleEventMapper.upcoming(events, now, london)
+
+        assertEquals(listOf("today", "now", "later"), upcoming.map { event -> event.id })
     }
 
     @Test
