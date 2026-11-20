@@ -231,6 +231,14 @@ photo sources), `homeassistant` (WebSocket, alerts, overlays, video), `alexa` (a
    If a required (non-`optional`) provider isn't installed, your instances fail with that reason.
    Asking for an account of a provider you didn't declare throws `ProviderNotDeclaredException`.
 
+   If you need OAuth scopes beyond the ones the provider's definition asks for, list them:
+   `AuthRequirement(provider = "google", scopes = listOf("https://www.googleapis.com/auth/photoslibrary.readonly"))`.
+   Sekund records what each account was granted. When one of your instances uses an account that wasn't
+   granted all your scopes, the account shows "More access needed" (`AuthState.NeedsReauth`) with a reconnect
+   alert, and the reconnect asks for everything at once: the definition's scopes, what the account already has
+   and what running instances need. (Google's definition adds `include_granted_scopes=true` for the same reason.)
+   Accounts whose grant isn't known (API keys, imported accounts) are never flagged.
+
 2. Add an account setting: `val account = account("account", "Trakt account", provider = "trakt")`.
    Settings only hold a reference (`AccountRef`), never a token.
 
@@ -340,7 +348,8 @@ Sekund runs on a wall display with no keyboard and often no browser, so:
 
 Check the scope list before choosing device code. **Google**, for example, only allows a few scopes on its device
 flow (`openid`, `email`, `profile`, `drive.appdata`, `drive.file`, `youtube`, `youtube.readonly`); Calendar and
-Photos aren't among them, so the Google definition uses the authorization-code flow.
+Photos aren't among them, so the Google definition uses the authorization-code flow (see
+[plugins/google/README.md](../../plugins/google/README.md#signing-in)).
 
 ### Security rules
 
