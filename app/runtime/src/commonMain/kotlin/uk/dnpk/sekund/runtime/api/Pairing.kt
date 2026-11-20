@@ -33,7 +33,16 @@ class Pairing(
     private val lock = Mutex()
     private val pending = mutableMapOf<String, Pending>()
 
-    suspend fun start(clientName: String): PairStarted {
+    /** `POST /v1/pair`: the device picks the pairing id. */
+    suspend fun start(clientName: String): PairStarted = begin(clientName, pairingId = null)
+
+    /**
+     * A `sekund://pair?client=…&id=…` link: the companion picked [pairingId] itself (it opened the link,
+     * so it has no `POST /v1/pair` answer to read one from) and confirms the PIN with it as usual.
+     */
+    suspend fun startWithId(clientName: String, pairingId: String): PairStarted = begin(clientName, pairingId)
+
+    private suspend fun begin(clientName: String, pairingId: String?): PairStarted {
         val name = clientName.trim().take(60)
         if (name.isEmpty()) throw ApiProblem.badRequest("clientName must not be empty")
 
@@ -42,15 +51,18 @@ class Pairing(
             if (pending.size >= MAX_PENDING) {
                 throw ApiProblem(429, "too_many_attempts", "Too many pairing requests at once. Try again in a few minutes.")
             }
-            val pairingId = randomUrlSafe(9)
+            if (pairingId != null && pending.containsKey(pairingId)) {
+                throw ApiProblem.badRequest("A pairing with this id is already waiting")
+            }
+            val id = pairingId ?: randomUrlSafe(9)
             val pin = newPin()
             val expiresAt = clock.now() + 5.minutes
-            pending[pairingId] = Pending(name, pin, expiresAt, MAX_ATTEMPTS)
+            pending[id] = Pending(name, pin, expiresAt, MAX_ATTEMPTS)
             alerts.show(
-                alertOwner(pairingId),
+                alertOwner(id),
                 Alert(title = "Pair with $name?", subtitle = "PIN ${pin.substring(0, 3)} ${pin.substring(3)}. Enter it in the app to allow it."),
             )
-            return PairStarted(pairingId = pairingId, expiresAt = expiresAt.toString())
+            return PairStarted(pairingId = id, expiresAt = expiresAt.toString())
         }
     }
 

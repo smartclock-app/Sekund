@@ -58,6 +58,12 @@ class LocalApi(
         return RelayMessage.RpcResponse(request.id, response.status.value, headers, text.ifEmpty { null })
     }
 
+    /**
+     * Starts the loopback server if it isn't running yet. Returns its port, or null if it couldn't start.
+     * (The desktop app tells a second copy of itself this port, to pass on a `sekund://` link.)
+     */
+    suspend fun start(): Int? = port()
+
     /** The loopback server's port, starting it if needed. Null if it couldn't start. */
     private suspend fun port(): Int? = lock.withLock {
         val running = server

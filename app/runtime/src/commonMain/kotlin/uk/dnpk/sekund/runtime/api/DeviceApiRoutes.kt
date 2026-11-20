@@ -36,6 +36,9 @@ import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import uk.dnpk.sekund.protocol.api.ActionResult
+import uk.dnpk.sekund.protocol.api.OpenLink
 import uk.dnpk.sekund.protocol.SekundJson
 import uk.dnpk.sekund.protocol.api.ApiError
 import uk.dnpk.sekund.protocol.api.AuthorizationCodeResult
@@ -180,7 +183,21 @@ private fun Route.authenticatedRoutes(api: DeviceApi) {
     }
 
     get("/actions") { call.respond(api.actions.list()) }
-    post("/actions/{name}") { call.respond(api.actions.run(pathParameter(call, "name"))) }
+    post("/actions/{name}") {
+        // A body is optional: only some actions take arguments (e.g. definitions.installFromUrl's url).
+        val text = call.receiveText()
+        val arguments = if (text.isBlank()) JsonObject(emptyMap()) else SekundJson.decodeFromString(JsonObject.serializer(), text)
+        call.respond(api.actions.run(pathParameter(call, "name"), arguments))
+    }
+
+    // A sekund:// link, opened as if the OS had (the desktop app passes links on to its running copy this
+    // way). Answers 202 straight away; what happens next is up to the person at the screen.
+    post("/links") {
+        val request = call.receive<OpenLink>()
+        val refused = api.graph.openLink(request.url)
+        if (refused != null) throw ApiProblem.badRequest(refused.message)
+        call.respond(HttpStatusCode.Accepted, ActionResult("link", ok = true, message = "Opened on the device"))
+    }
 
     get("/logs") {
         val tail = call.request.queryParameters["tail"]?.toIntOrNull() ?: 200

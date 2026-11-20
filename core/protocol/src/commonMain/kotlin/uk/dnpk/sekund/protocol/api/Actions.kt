@@ -20,3 +20,9 @@ data class ActionResult(
     val ok: Boolean,
     val message: String? = null,
 )
+
+/** `POST /v1/links`: open a `sekund://` link on the device, as if the OS had opened it. */
+@Serializable
+data class OpenLink(
+    val url: String,
+)

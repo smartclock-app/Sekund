@@ -1,9 +1,11 @@
 package uk.dnpk.sekund.runtime
 
+import androidx.compose.runtime.Composable
 import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,6 +56,13 @@ import uk.dnpk.sekund.runtime.instances.SharedServices
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
 import uk.dnpk.sekund.runtime.services.AlertCenter
 import uk.dnpk.sekund.runtime.services.OverlayCenter
+import uk.dnpk.sekund.runtime.services.ConfirmationCenter
+import uk.dnpk.sekund.runtime.services.PendingConfirmation
+import uk.dnpk.sekund.runtime.links.DeepLinkHandler
+import uk.dnpk.sekund.runtime.links.DeepLinks
+import uk.dnpk.sekund.runtime.links.ImportTargets
+import uk.dnpk.sekund.runtime.links.LinkResult
+import uk.dnpk.sekund.runtime.links.ParsedLink
 import uk.dnpk.sekund.runtime.updates.AppUpdater
 import uk.dnpk.sekund.runtime.updates.UpdateService
 import uk.dnpk.sekund.runtime.updates.UpdateSources
@@ -93,6 +102,8 @@ import uk.dnpk.sekund.sdk.plugin.SekundPlugin
  * @param advertiser announces the device API on the network (mDNS); null to not announce.
  * @param services what this platform can do: display and kiosk control, network help, updates...
  *   Anything left out is simply not offered.
+ * @param confirmationView draws an Allow/Deny question ([ConfirmationCenter]); the shared module's
+ *   `ConfirmationView`. The runtime has no UI of its own.
  */
 class AppGraph(
     val paths: AppPaths,
@@ -104,6 +115,7 @@ class AppGraph(
     platform: PlatformInfo,
     private val advertiser: ServiceAdvertiser? = null,
     val services: PlatformServices = PlatformServices(),
+    confirmationView: @Composable (PendingConfirmation) -> Unit = {},
 ) {
     private val log = Logger.withTag("App")
 
@@ -126,6 +138,9 @@ class AppGraph(
 
     /** Full-screen overlays from instances (e.g. a doorbell camera). The shell draws the top one. */
     val overlays: OverlayCenter = OverlayCenter()
+
+    /** Allow/Deny questions on screen, before anything from outside (a link, a companion) installs something. */
+    val confirmations: ConfirmationCenter = ConfirmationCenter(overlays, confirmationView)
 
     /** One HTTP client for the whole app (it pools connections). */
     val http: HttpClient = HttpClient(CIO) {
@@ -249,11 +264,32 @@ class AppGraph(
     /** Imports the old Tauri app's config.json (at startup, or from the device API). */
     val legacyImport: LegacyImport = LegacyImport(paths, config, auth)
 
+    /** `sekund://` links and installing definitions from an address, always confirmed on screen (docs/deep-links.md). */
+    val links: DeepLinkHandler = DeepLinkHandler(
+        http = http,
+        confirmations = confirmations,
+        alerts = alerts,
+        targets = ImportTargets(
+            installWidget = { id, text -> declarative.put(id, text).issues },
+            installAuthProvider = { id, text -> authProviderFiles.put(id, text).issues },
+            importLegacyConfig = { text -> legacyImport.importText(text) },
+            isInstalled = { id -> declarative.find(id)?.isBuiltIn == false || authProviderFiles.isUserFile(id) },
+        ),
+        startPairing = { clientName, pairingId -> api.pairing.startWithId(clientName, pairingId) },
+        scope = scope,
+    )
+
+    /** Done once [start] has loaded everything; links opened before then wait for it. */
+    private val ready = CompletableDeferred<Unit>()
+
     /** The device API's logic: pairing, catalog, config edits, accounts... (served by [startApi]). */
     val api: DeviceApi = DeviceApi(this, withPlatformCapabilities(platform))
 
     /** The diagnostics zip (Settings → About, `GET /v1/diagnostics.zip`): config, definitions, logs, device info; never secrets. */
     val diagnostics: DiagnosticsExporter = DiagnosticsExporter(paths, deviceInfo = { api.deviceInfo() })
+
+    /** The device API privately on loopback: for the relay, and for a second desktop process passing on a link. */
+    val localApi: LocalApi = LocalApi(api, http)
 
     /** The link to the optional Sekund server, set up in config.json's `server.url` (off without one). */
     val relay: RelayClient = RelayClient(
@@ -261,7 +297,7 @@ class AppGraph(
         deviceName = { config.config.value.api.deviceName },
         appVersion = platform.appVersion,
         secrets = secrets,
-        rpc = LocalApi(api, http),
+        rpc = localApi,
         events = { EventStream.of(api) },
         alerts = alerts,
         scope = scope,
@@ -297,7 +333,25 @@ class AppGraph(
             updater.start()
             startApi()
             relay.follow(config.config.map { appConfig -> appConfig.server.url })
+            ready.complete(Unit)
         }
+    }
+
+    /**
+     * Opens a `sekund://` link (from the OS, the command line or `POST /v1/links`) in the background,
+     * once the app has started. What happens is shown on screen (a question, the pairing PIN, or why
+     * the link wasn't used).
+     *
+     * @return null if the link was readable, or why it can't be used (it's shown on screen too).
+     */
+    fun openLink(text: String): LinkResult? {
+        scope.launch {
+            ready.await()
+            links.open(text)
+        }
+        val parsed = DeepLinks.parse(text)
+        if (parsed is ParsedLink.Invalid) return LinkResult(ok = false, message = parsed.reason)
+        return null
     }
 
     /** Rewrites config.schema.json now and whenever the set of plugins (and so the catalog) changes. */

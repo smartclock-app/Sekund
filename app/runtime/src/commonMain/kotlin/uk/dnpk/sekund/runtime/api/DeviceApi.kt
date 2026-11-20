@@ -48,7 +48,7 @@ class DeviceApi(
     val identity = DeviceIdentity(graph.paths.deviceFile)
     val pairing = Pairing(clients, graph.alerts, deviceId = { identity.id })
     val accounts = AccountFlows(graph.auth, graph.authCodeSignIns, graph.alerts, graph.serverSignIns)
-    val actions = DeviceActions(graph.instances, graph.updater, graph.services)
+    val actions = DeviceActions(graph.instances, graph.updater, graph.services, graph.links, graph.scope)
 
     /**
      * A token made up fresh at every start, accepted like a paired client's. Only the relay client
