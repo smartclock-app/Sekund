@@ -29,6 +29,9 @@ private sealed class SettingsPage {
 
     /** Version, platform, folders, error reports and the diagnostics zip. */
     data object About : SettingsPage()
+
+    /** Install a widget or sign-in provider from an address (confirmed on screen first). */
+    data object InstallFromLink : SettingsPage()
 }
 
 /**
@@ -66,6 +69,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
         is SettingsPage.Edit -> current.instanceId
         is SettingsPage.Theme -> titleOf(current.part)
         SettingsPage.About -> "About and diagnostics"
+        SettingsPage.InstallFromLink -> "Install from a link"
     }
     val onBack = if (page == SettingsPage.Home) onClose else goHome
 
@@ -81,6 +85,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
                 onEdit = { instanceId -> page = SettingsPage.Edit(instanceId) },
                 onOpenTheme = { part -> page = SettingsPage.Theme(part) },
                 onOpenAbout = { page = SettingsPage.About },
+                onInstallFromLink = { page = SettingsPage.InstallFromLink },
             )
             SettingsPage.Add -> AddInstancePage(
                 graph = graph,
@@ -100,6 +105,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
                 onBack = goHome,
             )
             SettingsPage.About -> AboutPage(graph = graph, edit = edit)
+            SettingsPage.InstallFromLink -> InstallFromLinkPage(install = graph.links::installFromUrl)
         }
     }
 }
@@ -113,6 +119,7 @@ private fun SettingsHome(
     onEdit: (String) -> Unit,
     onOpenTheme: (ThemePart) -> Unit,
     onOpenAbout: () -> Unit,
+    onInstallFromLink: () -> Unit,
 ) {
     val config by graph.config.config.collectAsState()
     val instances by graph.instances.instances.collectAsState()
@@ -152,6 +159,12 @@ private fun SettingsHome(
         }
         if (instances.isNotEmpty()) RowDivider()
         SettingsLinkRow(title = "Add a widget or source…", onClick = onAdd)
+        RowDivider()
+        SettingsLinkRow(
+            title = "Install from a link…",
+            subtitle = "A widget or sign-in provider someone shared",
+            onClick = onInstallFromLink,
+        )
     }
 
     SettingsGroup(title = null) {
