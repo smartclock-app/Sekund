@@ -29,6 +29,7 @@ import uk.dnpk.sekund.runtime.auth.secrets.EncryptedFileSecretStore
 import uk.dnpk.sekund.runtime.auth.secrets.SecretCipher
 import uk.dnpk.sekund.runtime.auth.secrets.SecretStore
 import uk.dnpk.sekund.runtime.api.EventStream
+import uk.dnpk.sekund.runtime.display.DisplayController
 import uk.dnpk.sekund.runtime.relay.LocalApi
 import uk.dnpk.sekund.runtime.relay.RelayClient
 import uk.dnpk.sekund.runtime.relay.RelayWebhooks
@@ -224,6 +225,13 @@ class AppGraph(
             .map { registry.themeTokens() }
             .stateIn(scope, SharingStarted.Eagerly, registry.themeTokens()),
         events = events,
+        scope = scope,
+    )
+
+    /** Night dimming and burn-in pixel shift (config.json's `display`), applied by the UI. */
+    val display: DisplayController = DisplayController(
+        config = config.config,
+        everyMinute = time.everyMinute,
         scope = scope,
     )
 

@@ -27,6 +27,9 @@ private sealed class SettingsPage {
     /** One part of Appearance: the schedule, a mode's colours, or the sizes. */
     data class Theme(val part: ThemePart) : SettingsPage()
 
+    /** Night dimming and burn-in pixel shift. */
+    data object Display : SettingsPage()
+
     /** Version, platform, folders, error reports and the diagnostics zip. */
     data object About : SettingsPage()
 
@@ -68,6 +71,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
         SettingsPage.Add -> "Add"
         is SettingsPage.Edit -> current.instanceId
         is SettingsPage.Theme -> titleOf(current.part)
+        SettingsPage.Display -> DISPLAY_PAGE_TITLE
         SettingsPage.About -> "About and diagnostics"
         SettingsPage.InstallFromLink -> "Install from a link"
     }
@@ -84,6 +88,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
                 onAdd = { page = SettingsPage.Add },
                 onEdit = { instanceId -> page = SettingsPage.Edit(instanceId) },
                 onOpenTheme = { part -> page = SettingsPage.Theme(part) },
+                onOpenDisplay = { page = SettingsPage.Display },
                 onOpenAbout = { page = SettingsPage.About },
                 onInstallFromLink = { page = SettingsPage.InstallFromLink },
             )
@@ -104,6 +109,7 @@ fun SettingsScreen(graph: AppGraph, onClose: () -> Unit) {
                 edit = edit,
                 onBack = goHome,
             )
+            SettingsPage.Display -> DisplayPage(graph = graph, edit = edit, onBack = goHome)
             SettingsPage.About -> AboutPage(graph = graph, edit = edit)
             SettingsPage.InstallFromLink -> InstallFromLinkPage(install = graph.links::installFromUrl)
         }
@@ -118,6 +124,7 @@ private fun SettingsHome(
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onOpenTheme: (ThemePart) -> Unit,
+    onOpenDisplay: () -> Unit,
     onOpenAbout: () -> Unit,
     onInstallFromLink: () -> Unit,
 ) {
@@ -126,6 +133,7 @@ private fun SettingsHome(
     val loadProblem by graph.config.loadProblem.collectAsState()
     val declarativeProblems by graph.declarative.problems.collectAsState()
     val themeIssues by graph.theme.issues.collectAsState()
+    val displayIssues by graph.display.issues.collectAsState()
 
     val problem = loadProblem
     if (problem != null) ErrorCard(title = "config.json has a problem", message = problem)
@@ -138,7 +146,14 @@ private fun SettingsHome(
 
     GeneralSection(config = config, instances = instances, registry = graph.registry, edit = edit)
 
-    AppearanceSection(config = config, issues = themeIssues, edit = edit, onOpen = onOpenTheme)
+    AppearanceSection(
+        config = config,
+        issues = themeIssues,
+        edit = edit,
+        onOpen = onOpenTheme,
+        displayProblems = displayIssues.size,
+        onOpenDisplay = onOpenDisplay,
+    )
 
     val relayStatus by graph.relay.status.collectAsState()
     ServerSection(config = config, status = relayStatus, edit = edit)

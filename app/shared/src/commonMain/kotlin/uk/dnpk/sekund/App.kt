@@ -1,11 +1,19 @@
 package uk.dnpk.sekund
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import uk.dnpk.sekund.accounts.AccountsScreen
 import uk.dnpk.sekund.plugins.clock.DigitalClockFace
 import uk.dnpk.sekund.runtime.AppGraph
@@ -23,9 +31,15 @@ import uk.dnpk.sekund.ui.theme.SekundTheme
  * and hands it to the [Shell], which does the actual layout.
  *
  * @param onQuit closes the app. Null on platforms where an app shouldn't quit itself (Android).
+ * @param setWindowBrightness sets the screen's brightness for night dimming (0.05–1.0, or null to give it
+ *   back to the system). Android passes one; without it, dimming darkens the picture instead.
  */
 @Composable
-fun App(graph: AppGraph, onQuit: (() -> Unit)? = null) {
+fun App(
+    graph: AppGraph,
+    onQuit: (() -> Unit)? = null,
+    setWindowBrightness: ((Float?) -> Unit)? = null,
+) {
     val config by graph.config.config.collectAsState()
     val instances by graph.instances.instances.collectAsState()
     val alerts by graph.alerts.alerts.collectAsState()
@@ -36,6 +50,9 @@ fun App(graph: AppGraph, onQuit: (() -> Unit)? = null) {
     val isOnline by graph.isOnline.collectAsState()
     // Light or dark, plus any token changes from config.json; switches live (e.g. at the Auto times).
     val themeTokens by graph.theme.tokens.collectAsState()
+    // Night dimming and burn-in pixel shift (config.json's `display`); both change at most once a minute.
+    val brightness by graph.display.brightness.collectAsState()
+    val pixelShift by graph.display.pixelShift.collectAsState()
     var accountsOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
 
@@ -52,39 +69,55 @@ fun App(graph: AppGraph, onQuit: (() -> Unit)? = null) {
         isOnline = isOnline,
     )
 
-    SekundTheme(tokens = themeTokens) {
-        Shell(
-            state = state,
-            fallbackClockFace = fallbackClockFace,
-            menuItems = {
-                menuItems(
-                    graph = graph,
-                    openSettings = { settingsOpen = true },
-                    openAccounts = { accountsOpen = true },
-                    onQuit = onQuit,
-                )
-            },
-            onInstallUpdate = { graph.updater.installNow() },
-            // While one of these covers the shell, the shell leaves D-pad focus alone.
-            isCovered = settingsOpen || accountsOpen || overlays.isNotEmpty(),
-        )
-        if (settingsOpen) {
-            SettingsScreen(graph = graph, onClose = { settingsOpen = false })
-        }
-        if (accountsOpen) {
-            AccountsScreen(
-                auth = graph.auth,
-                alerts = graph.alerts,
-                serverSignIns = graph.serverSignIns,
-                authCodes = graph.authCodeSignIns,
-                deviceId = graph.api.identity.id,
-                problems = authProblems,
-                onClose = { accountsOpen = false },
-            )
-        }
-        // Last, so it covers everything: overlays are interruptions such as a doorbell camera.
-        OverlayLayer(entries = overlays, onDismiss = { owner -> graph.overlays.dismiss(owner) })
+    if (setWindowBrightness != null) {
+        LaunchedEffect(brightness) { setWindowBrightness(brightness) }
     }
+
+    SekundTheme(tokens = themeTokens) {
+        // Everything moves together when pixel shift is on, so no pixel shows the same thing all day.
+        Box(modifier = Modifier.fillMaxSize().offset(x = pixelShift.x.dp, y = pixelShift.y.dp)) {
+            Shell(
+                state = state,
+                fallbackClockFace = fallbackClockFace,
+                menuItems = {
+                    menuItems(
+                        graph = graph,
+                        openSettings = { settingsOpen = true },
+                        openAccounts = { accountsOpen = true },
+                        onQuit = onQuit,
+                    )
+                },
+                onInstallUpdate = { graph.updater.installNow() },
+                // While one of these covers the shell, the shell leaves D-pad focus alone.
+                isCovered = settingsOpen || accountsOpen || overlays.isNotEmpty(),
+            )
+            if (settingsOpen) {
+                SettingsScreen(graph = graph, onClose = { settingsOpen = false })
+            }
+            if (accountsOpen) {
+                AccountsScreen(
+                    auth = graph.auth,
+                    alerts = graph.alerts,
+                    serverSignIns = graph.serverSignIns,
+                    authCodes = graph.authCodeSignIns,
+                    deviceId = graph.api.identity.id,
+                    problems = authProblems,
+                    onClose = { accountsOpen = false },
+                )
+            }
+            // Last, so it covers everything: overlays are interruptions such as a doorbell camera.
+            OverlayLayer(entries = overlays, onDismiss = { owner -> graph.overlays.dismiss(owner) })
+        }
+        // Without control of the screen's brightness, darken the picture instead (desktop).
+        val dimTo = brightness
+        if (setWindowBrightness == null && dimTo != null) NightDimLayer(brightness = dimTo)
+    }
+}
+
+/** A see-through black layer over everything, so the picture looks [brightness] (0.05–1.0) as bright. Taps pass through. */
+@Composable
+private fun NightDimLayer(brightness: Float) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1f - brightness)))
 }
 
 /**

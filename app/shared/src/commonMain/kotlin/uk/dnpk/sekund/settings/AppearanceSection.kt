@@ -19,6 +19,8 @@ import uk.dnpk.sekund.ui.theme.Sekund
  *
  * @param issues problems with `theme` in config.json (ThemeController.issues).
  * @param onOpen opens the page for one part of the theme ([ThemePartPage]).
+ * @param displayProblems how many of config.json's `display` settings have problems.
+ * @param onOpenDisplay opens night dimming and pixel shift ([DisplayPage]).
  */
 @Composable
 internal fun AppearanceSection(
@@ -26,6 +28,8 @@ internal fun AppearanceSection(
     issues: List<SettingsIssue>,
     edit: ((AppConfig) -> AppConfig) -> Unit,
     onOpen: (ThemePart) -> Unit,
+    displayProblems: Int,
+    onOpenDisplay: () -> Unit,
 ) {
     val theme = config.theme
     SettingsGroup(title = "Appearance") {
@@ -69,6 +73,13 @@ internal fun AppearanceSection(
             summary = changedSummary(theme.overrides.keys.count { key -> key != LIGHT_OVERRIDES_KEY && key != DARK_OVERRIDES_KEY }),
             problems = problemsIn(issues, ThemePart.Shared),
             onClick = { onOpen(ThemePart.Shared) },
+        )
+        RowDivider()
+        PartLink(
+            title = DISPLAY_PAGE_TITLE,
+            summary = displaySummary(config),
+            problems = displayProblems,
+            onClick = onOpenDisplay,
         )
     }
 }

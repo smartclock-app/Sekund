@@ -16,6 +16,7 @@ import uk.dnpk.sekund.protocol.config.DARK_OVERRIDES_KEY
 import uk.dnpk.sekund.protocol.config.LIGHT_OVERRIDES_KEY
 import uk.dnpk.sekund.protocol.settings.FieldDescriptor
 import uk.dnpk.sekund.protocol.settings.SettingsDescriptor
+import uk.dnpk.sekund.runtime.display.DisplayForm
 
 /**
  * Builds a JSON Schema (draft 2020-12) for config.json, so editors such as VS Code can autocomplete it
@@ -109,6 +110,7 @@ object ConfigSchema {
                 }
             })
             put("theme", theme(catalog))
+            put("display", display())
             put("diagnostics", objectOf("Error reports to the developer (see docs/diagnostics.md).") {
                 put("sendErrorReports", boolean(true, "Send crashes and errors, in builds that have a Sentry project."))
             })
@@ -187,6 +189,12 @@ object ConfigSchema {
             }
             put("additionalProperties", false)
         }
+    }
+
+    /** config.json's `display`: night dimming and pixel shift, from the same descriptor as its settings page. */
+    private fun display(): JsonObject {
+        val described = settingsObject(DisplayForm.descriptor, title = null)
+        return JsonObject(described + ("description" to JsonPrimitive("Night dimming and burn-in protection (see docs/config.md).")))
     }
 
     /** An object whose keys are [settings]' fields. */

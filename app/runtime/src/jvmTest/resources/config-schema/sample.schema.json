@@ -191,6 +191,54 @@
             },
             "additionalProperties": false
         },
+        "display": {
+            "type": "object",
+            "properties": {
+                "dimDuring": {
+                    "title": "Dim the screen",
+                    "enum": [
+                        "never",
+                        "darkHours",
+                        "ownTimes"
+                    ],
+                    "default": "never"
+                },
+                "dimFrom": {
+                    "title": "Dim from",
+                    "description": "With \"between the times below\": when dimming starts, 24-hour, e.g. 22:00",
+                    "type": "string",
+                    "default": "22:00"
+                },
+                "dimUntil": {
+                    "title": "Dim until",
+                    "description": "When full brightness comes back, e.g. 07:00",
+                    "type": "string",
+                    "default": "07:00"
+                },
+                "dimBrightness": {
+                    "title": "Brightness while dimmed (%)",
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 5,
+                    "maximum": 100
+                },
+                "pixelShift": {
+                    "title": "Move the screen slightly now and then",
+                    "description": "Protects always-on screens (OLED, plasma) from burn-in by shifting everything a few pixels.",
+                    "type": "boolean",
+                    "default": false
+                },
+                "pixelShiftEvery": {
+                    "title": "Move every (minutes)",
+                    "type": "integer",
+                    "default": 5,
+                    "minimum": 1,
+                    "maximum": 60
+                }
+            },
+            "additionalProperties": false,
+            "description": "Night dimming and burn-in protection (see docs/config.md)."
+        },
         "diagnostics": {
             "type": "object",
             "description": "Error reports to the developer (see docs/diagnostics.md).",

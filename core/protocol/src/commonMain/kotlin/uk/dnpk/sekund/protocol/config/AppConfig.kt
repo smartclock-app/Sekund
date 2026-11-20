@@ -44,6 +44,8 @@ data class AppConfig(
     val server: ServerLinkConfig = ServerLinkConfig(),
     /** Light/dark mode and the user's design-token changes (see [ThemeConfig]). */
     val theme: ThemeConfig = ThemeConfig(),
+    /** Night dimming and burn-in protection (see [DisplayConfig]). */
+    val display: DisplayConfig = DisplayConfig(),
     /** Error reports to the developer (docs/diagnostics.md). */
     val diagnostics: DiagnosticsConfig = DiagnosticsConfig(),
 )
