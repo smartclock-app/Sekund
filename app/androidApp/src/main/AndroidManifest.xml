@@ -78,6 +78,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- "Sekund" in the Files app: config.json, widgets, logs (Android 11+ hides Android/data).
+             Only the system may bind it (MANAGE_DOCUMENTS); apps get single files the user picks. -->
+        <provider
+            android:name=".ConfigFolderProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <!-- Device admin (turning the screen off) and device owner (kiosk). See docs/android.md. -->
         <receiver
             android:name=".SekundDeviceAdminReceiver"

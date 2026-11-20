@@ -59,7 +59,16 @@ A device owner can't be uninstalled or force-stopped from Settings. To undo it, 
 ## Files
 
 Config, widgets, auth providers and logs are in `/sdcard/Android/data/uk.dnpk.sekund/files/`. Reach them with
-`adb pull` / `adb push` or USB file transfer. Secrets stay in the app's private storage, encrypted with a key in
+`adb pull` / `adb push` or USB file transfer, or on the device itself:
+
+- **Files app:** open the menu (☰) and pick **Sekund**. Android 11 and later hide `Android/data` from the
+  Files app, so this is the way in there. Any app that opens files (a text editor, say) can also pick
+  them from the same place. You can open, edit, add, rename and delete files; a saved `config.json`
+  applies straight away ([config.md](config.md)).
+- `data` (the app's own state, plugin storage and the diagnostics zips in `data/exports`) is read-only
+  there: copy files out, but change them through Sekund.
+
+Secrets stay in the app's private storage, encrypted with a key in
 the Android Keystore, and are never backed up.
 
 ## Network
