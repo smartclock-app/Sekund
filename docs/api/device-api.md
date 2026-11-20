@@ -63,6 +63,9 @@ A companion that opens `sekund://pair?client=<name>&id=<pairing id>` on the devi
 it picks the pairing id (16–64 random letters, digits, `-`, `_`) and confirms with it. See
 [deep-links.md](../deep-links.md#pairing-links).
 
+A paired client has full access: its token can use every route below, the same as any other paired
+client. There are no limited tokens; unpair a client (`DELETE /v1/clients/{id}`) to take its access away.
+
 Store the token securely: it's shown only once (the device keeps only its SHA-256 hash). A pairing lasts
 5 minutes and allows 5 wrong PINs; at most 3 can be waiting at once.
 
@@ -375,7 +378,3 @@ is out of scope here.
    token. Offer `viaServer` sign-ins for providers in `serverSignIns`. A device waiting to be claimed shows
    `sekundcompanion://claim?server=<url>&code=<code>` as a QR code; handle that deep link too. See
    [docs/server.md](../server.md).
-
-## Not yet available
-
-- Scoped (limited) tokens: every paired client can do everything.
