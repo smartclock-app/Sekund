@@ -1,0 +1,76 @@
+#!/bin/sh
+# Installs a Sekund update that Sekund has downloaded and verified, without asking for a password.
+#
+# The .deb installs this as /opt/sekund/lib/install-update (owned by root) together with
+# /etc/sudoers.d/sekund-update, which lets the user "sekund" run this script, and only this script, as root:
+#
+#     sudo -n /opt/sekund/lib/install-update /home/sekund/.cache/sekund/updates/sekund_1.2.0_arm64.deb
+#
+# It only installs a .deb from the "updates" folder in the sekund user's cache (where Sekund downloads
+# updates, see docs/desktop.md). The file is copied somewhere only root can write before apt-get reads it,
+# so it can't be swapped halfway through. Afterwards the sekund-kiosk service is restarted if it's running,
+# so the new version starts.
+#
+# Exit codes: 0 installed, 2 the path isn't allowed, 3 apt-get failed.
+set -eu
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: $0 <path to a downloaded sekund .deb>" >&2
+    exit 2
+fi
+
+# Where Sekund downloads updates: ~/.cache/sekund/updates of the sekund user.
+home="$(getent passwd sekund | cut -d: -f6)"
+if [ -z "$home" ]; then
+    echo "install-update: there's no user called sekund" >&2
+    exit 2
+fi
+# realpath, so a home folder reached through a link still matches the file's real path below.
+updates="$(realpath -m -- "$home/.cache/sekund/updates")"
+
+# Follow any links first, so the checks below look at the real file.
+file="$(realpath -e -- "$1" 2>/dev/null)" || {
+    echo "install-update: $1 doesn't exist" >&2
+    exit 2
+}
+case "$file" in
+    "$updates"/*.deb) ;;
+    *)
+        echo "install-update: only a .deb in $updates can be installed, not $file" >&2
+        exit 2
+        ;;
+esac
+# Directly in the folder, not in a subfolder of it.
+if [ "$(dirname -- "$file")" != "$updates" ] || [ ! -f "$file" ]; then
+    echo "install-update: only a .deb in $updates can be installed, not $file" >&2
+    exit 2
+fi
+
+# A private copy that the sekund user can't change while apt-get reads it.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cp -- "$file" "$work/update.deb"
+chmod 644 "$work/update.deb"
+
+# The package name must be sekund: this script only updates Sekund itself.
+name="$(dpkg-deb --field "$work/update.deb" Package 2>/dev/null || true)"
+if [ "$name" != "sekund" ]; then
+    echo "install-update: $file isn't a sekund package" >&2
+    exit 2
+fi
+
+# apt-get (not dpkg -i) so any new dependencies are installed too. The "_apt" user reads the file, hence 644.
+chmod 755 "$work"
+if ! DEBIAN_FRONTEND=noninteractive apt-get install -y "$work/update.deb"; then
+    echo "install-update: apt-get couldn't install $file" >&2
+    exit 3
+fi
+
+# Start the new version. --no-block: the restart stops Sekund, which is waiting for this script.
+if systemctl is-active --quiet sekund-kiosk 2>/dev/null; then
+    systemctl --no-block restart sekund-kiosk
+fi
+echo "install-update: installed $file"

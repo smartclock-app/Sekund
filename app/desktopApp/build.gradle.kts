@@ -49,6 +49,9 @@ compose.desktop {
             linux {
                 // Installs to /opt/sekund, with the program at /opt/sekund/bin/Sekund (see docs/desktop.md).
                 packageName = "sekund"
+                // The package's Maintainer field ("Name <email>"). Set sekund.debMaintainer in
+                // ~/.gradle/gradle.properties (or with -P) to put a contact address in the packages you build.
+                debMaintainer = providers.gradleProperty("sekund.debMaintainer").getOrElse("Sekund")
                 appCategory = "Utility"
                 menuGroup = "Utility"
                 shortcut = true
@@ -86,16 +89,22 @@ compose.desktop {
     }
 }
 
-// The .deb also opens sekund:// links: jpackage can't be given our own .desktop file, so the finished
-// package is edited (scripts/add-deb-url-handler.sh). Only on Linux, where .debs are built.
+// The finished .deb is edited by two scripts, since jpackage can't be given our own .desktop file or files
+// outside /opt/sekund. Only on Linux, where .debs are built.
+// - add-deb-url-handler.sh: opens sekund:// links
+// - add-deb-update-helper.sh: installs updates without a password (/opt/sekund/lib/install-update)
 tasks.matching { task -> task.name == "packageDeb" || task.name == "packageReleaseDeb" }.configureEach {
-    val script = rootProject.file("scripts/add-deb-url-handler.sh")
+    val scripts = listOf("add-deb-url-handler.sh", "add-deb-update-helper.sh").map { rootProject.file("scripts/$it") }
     val debFolder = layout.buildDirectory.dir(if (name == "packageDeb") "compose/binaries/main/deb" else "compose/binaries/main-release/deb")
+    // Rebuild the package when the files the update helper adds change.
+    inputs.files(scripts, rootProject.file("packaging/linux/install-update"), rootProject.file("packaging/linux/sekund-update.sudoers"))
     doLast {
         val debs = debFolder.get().asFile.listFiles { file -> file.name.endsWith(".deb") }.orEmpty()
         for (deb in debs) {
-            val process = ProcessBuilder(script.absolutePath, deb.absolutePath).inheritIO().start()
-            check(process.waitFor() == 0) { "${script.name} failed for ${deb.name}" }
+            for (script in scripts) {
+                val process = ProcessBuilder(script.absolutePath, deb.absolutePath).inheritIO().start()
+                check(process.waitFor() == 0) { "${script.name} failed for ${deb.name}" }
+            }
         }
     }
 }

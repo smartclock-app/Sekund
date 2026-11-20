@@ -1,0 +1,4 @@
+# Installed by the Sekund .deb as /etc/sudoers.d/sekund-update.
+# Lets the user "sekund" install Sekund updates without a password: only /opt/sekund/lib/install-update,
+# which only installs a sekund .deb from that user's ~/.cache/sekund/updates (see docs/desktop.md).
+sekund ALL=(root) NOPASSWD: /opt/sekund/lib/install-update
