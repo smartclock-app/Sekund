@@ -155,6 +155,7 @@ object DeclarativeParser {
         val rows = source.map.rows
         if (rows != null) {
             if (!rows.path.startsWith("$")) issues.add(DefinitionIssue("$path.map.rows.path", "Use a path such as \"$.items\""))
+            checkTemplate("$path.map.rows.path", rows.path, definition, settingKeys, issues)
             for ((name, template) in rows.fields) {
                 checkTemplate("$path.map.rows.fields.$name", template, definition, settingKeys, issues)
             }

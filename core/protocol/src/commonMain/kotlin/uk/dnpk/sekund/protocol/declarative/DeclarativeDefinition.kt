@@ -137,6 +137,7 @@ data class MapDefinition(
 
 /**
  * @property path where the list is, e.g. `"$.list"`. If it points at a single object, that's one row.
+ *   It is a template, so a setting can pick part of it: `"$.{settings.region}.events"`.
  * @property fields name → template, evaluated against each list entry (so `{$.name}` is the entry's name).
  */
 @Serializable

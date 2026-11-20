@@ -70,7 +70,7 @@ Comments and trailing commas are allowed.
 | `forEach` | `{ "setting": "accounts" }`: one request per entry of a list setting, results joined. The entry is `{item}` (text list) or `{item.key}` (object list). |
 | `paginate` | `{ "start": 1, "maxPages": 10, "next": "$.nextPage" }`: fetch page after page, joining rows. The page is `{page}`. Stops at an empty page, at `maxPages`, or when `next` (if given) is missing. |
 | `map.fields` | Name → template, evaluated against the whole answer. |
-| `map.rows` | `{ "path": "$.list", "fields": { name → template } }`: one row per list entry; inside, `$` is the entry. A single object counts as one row. |
+| `map.rows` | `{ "path": "$.list", "fields": { name → template } }`: one row per list entry; inside, `$` is the entry. A single object counts as one row. The path is a template, so a setting can choose part of it: `"$.{settings.region}.events"`. |
 
 ### `view`
 

@@ -170,6 +170,33 @@ class SourceRunnerTest {
     }
 
     @Test
+    fun theRowsPathCanUseASetting() = runTest {
+        val definition = definitionOf(
+            """
+            {
+              "manifest": { "id": "events", "name": "Events", "version": "1" },
+              "hosts": ["https://events.example.com/"],
+              "settings": { "fields": [{ "kind": "text", "key": "region", "label": "Region", "default": "north" }] },
+              "source": {
+                "url": "https://events.example.com/all",
+                "map": { "rows": { "path": "$.{settings.region}.events", "fields": { "title": "{$.title}" } } }
+              },
+              "view": { "kind": "list", "rowTitle": "{title}" }
+            }
+            """,
+        )
+        val api = RecordingApi {
+            respondJson("""{ "north": { "events": [{ "title": "Leeds" }] }, "south": { "events": [{ "title": "Bath" }] } }""")
+        }
+        val settings = settingsFor(definition, JsonObject(mapOf("region" to JsonPrimitive("south"))))
+        val runner = SourceRunner(definition, settings, api.client, FakeAuth(unusedClient()), testTemplates(definition))
+
+        val data = runner.run(definition.source)
+
+        assertEquals(listOf("Bath"), data.rows.map { row -> row["title"] })
+    }
+
+    @Test
     fun aFailedRequestSaysWhichHostAndStatus() = runTest {
         val definition = definitionOf(WEATHER)
         val signed = RecordingApi { respondJson("""{ "message": "Invalid API key" }""", HttpStatusCode.Unauthorized) }

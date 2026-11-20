@@ -150,8 +150,10 @@ class SourceRunner(
         }
 
         val rowsDefinition = source.map.rows ?: return MappedData(fields = fields)
+        // The path is a template too, so a setting can pick part of it, e.g. `$.{settings.region}.events`.
+        val path = templates.fill(rowsDefinition.path, TemplateScope(settings = settings, node = answer, item = item, named = fields))
         val rows = mutableListOf<Map<String, String>>()
-        for (entry in entriesAt(answer, rowsDefinition.path)) {
+        for (entry in entriesAt(answer, path)) {
             val rowScope = TemplateScope(settings = settings, node = entry, item = item, named = fields)
             val row = linkedMapOf<String, String>()
             for ((name, template) in rowsDefinition.fields) {
