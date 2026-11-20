@@ -1,5 +1,6 @@
-// Google (Calendar, Photos...). Google's device flow doesn't allow Calendar scopes, so this uses the
-// authorization-code flow, completed in a browser through the companion app.
+// Google (Calendar, Photos...). Google's device flow (TV and limited-input devices) only allows the
+// sign-in, Drive-file and YouTube scopes, not Calendar, so this uses the authorization-code flow,
+// completed in a browser through the companion app or a Sekund server. See plugins/google/README.md.
 {
   "id": "google",
   "name": "Google",
@@ -12,8 +13,9 @@
       "revokeUrl": "https://oauth2.googleapis.com/revoke",
       "scopes": ["openid", "email", "https://www.googleapis.com/auth/calendar.readonly"],
       "pkce": true,
-      // Without these Google returns no refresh token, and the account would stop working after an hour.
-      "extraAuthorizeParams": { "access_type": "offline", "prompt": "consent" },
+      // Without access_type and prompt Google returns no refresh token, and the account would stop working
+      // after an hour. include_granted_scopes keeps what the account already has when a reconnect asks for more.
+      "extraAuthorizeParams": { "access_type": "offline", "prompt": "consent", "include_granted_scopes": "true" },
       "client": { "mode": "byoOrServer" },
       "clientAuth": "body"
     }

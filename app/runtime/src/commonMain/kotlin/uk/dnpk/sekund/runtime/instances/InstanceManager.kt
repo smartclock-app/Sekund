@@ -109,6 +109,7 @@ class InstanceManager(
         }
         services.alerts.clear(instance.id)
         services.overlays.clear(instance.id)
+        services.auth.releaseScopes(instance.id)
     }
 
     private fun create(config: InstanceConfig): RunningInstance {
@@ -149,6 +150,8 @@ class InstanceManager(
                 registry = services.auth,
                 pluginId = manifest?.id ?: config.type,
                 declaredProviders = declaredProviders(manifest),
+                owner = config.id,
+                requiredScopes = requiredScopes(manifest),
             ),
             time = services.time,
             refresher = InstanceRefresher(
@@ -193,6 +196,14 @@ class InstanceManager(
     private fun declaredProviders(manifest: PluginManifest?): Set<String> {
         if (manifest == null) return emptySet()
         return manifest.requires.auth.map { requirement -> requirement.provider }.toSet()
+    }
+
+    /** The scopes the manifest asks for, by provider (a provider listed twice gets both lists). */
+    private fun requiredScopes(manifest: PluginManifest?): Map<String, Set<String>> {
+        if (manifest == null) return emptyMap()
+        return manifest.requires.auth
+            .groupBy { requirement -> requirement.provider }
+            .mapValues { (_, requirements) -> requirements.flatMap { requirement -> requirement.scopes }.toSet() }
     }
 
     private fun parseInterval(text: String?, issues: MutableList<SettingsIssue>): Duration? {

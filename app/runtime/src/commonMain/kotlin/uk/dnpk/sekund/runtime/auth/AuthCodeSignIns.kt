@@ -56,6 +56,8 @@ class AuthCodeSignIns(private val registry: AuthRegistry) {
         val pkce: Pkce?,
         val expiresAt: Instant,
         val reconnect: String?,
+        /** The scopes asked for, which count as granted if the token answer doesn't list them. */
+        val scopes: List<String>,
         val request: AuthCodeRequest,
         val status: MutableStateFlow<AuthCodeStatus>,
     )
@@ -89,7 +91,9 @@ class AuthCodeSignIns(private val registry: AuthRegistry) {
         url.parameters.append("client_id", resolvedClientId)
         url.parameters.append("redirect_uri", redirectUri)
         url.parameters.append("state", state)
-        if (method.scopes.isNotEmpty()) url.parameters.append("scope", method.scopes.joinToString(method.scopeSeparator))
+        // When reconnecting, also ask for what the account has and what its widgets need (incremental consent).
+        val scopes = registry.scopesToRequest(method.scopes, reconnect)
+        if (scopes.isNotEmpty()) url.parameters.append("scope", scopes.joinToString(method.scopeSeparator))
         if (pkce != null) {
             url.parameters.append("code_challenge", pkce.challenge)
             url.parameters.append("code_challenge_method", pkce.method)
@@ -104,7 +108,7 @@ class AuthCodeSignIns(private val registry: AuthRegistry) {
         val request = AuthCodeRequest(flowId, url.buildString(), redirectUri, expiresAt, status)
         lock.withLock {
             forgetExpired()
-            pending[flowId] = Pending(definition, method, methodIndex, fields, startingCredential, redirectUri, state, pkce, expiresAt, reconnect, request, status)
+            pending[flowId] = Pending(definition, method, methodIndex, fields, startingCredential, redirectUri, state, pkce, expiresAt, reconnect, scopes, request, status)
         }
         return request
     }
@@ -172,7 +176,8 @@ class AuthCodeSignIns(private val registry: AuthRegistry) {
             refreshToken = tokens.refreshToken,
             expiresAtEpochSeconds = registry.expiryFrom(tokens.expiresIn),
         )
-        val account = registry.saveSignIn(flow.definition, flow.methodIndex, flow.fields, credential, flow.reconnect)
+        val granted = Scopes.granted(tokens.scope, flow.scopes, flow.method.scopeSeparator)
+        val account = registry.saveSignIn(flow.definition, flow.methodIndex, flow.fields, credential, flow.reconnect, granted)
         flow.status.value = AuthCodeStatus.Connected(account)
         return account
     }

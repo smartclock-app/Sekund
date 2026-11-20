@@ -9,6 +9,8 @@ data class TokenResponse(
     @SerialName("access_token") val accessToken: String? = null,
     @SerialName("refresh_token") val refreshToken: String? = null,
     @SerialName("expires_in") val expiresIn: Long? = null,
+    /** The scopes actually granted, when they differ from (or the service always says) what was asked for. */
+    @SerialName("scope") val scope: String? = null,
     @SerialName("error") val error: String? = null,
     @SerialName("error_description") val errorDescription: String? = null,
 )

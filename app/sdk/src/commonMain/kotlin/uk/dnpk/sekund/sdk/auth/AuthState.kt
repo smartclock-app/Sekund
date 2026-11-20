@@ -14,7 +14,10 @@ sealed class AuthState {
     /** Getting a fresh access token. Requests wait for it automatically. */
     data object Refreshing : AuthState()
 
-    /** The service no longer accepts the credential (revoked, expired, password changed...). */
+    /**
+     * The account must be signed in again: the service no longer accepts the credential (revoked, expired,
+     * password changed...), or a plugin needs scopes the account wasn't granted ("More access needed").
+     */
     data class NeedsReauth(val reason: String) : AuthState()
 
     /** No account with that id (it was removed, or none was chosen yet). */

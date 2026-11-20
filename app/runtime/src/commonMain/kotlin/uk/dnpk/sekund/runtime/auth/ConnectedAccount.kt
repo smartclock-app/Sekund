@@ -14,6 +14,9 @@ import kotlinx.serialization.Serializable
  * @property fields the provider's extra fields, e.g. `instance_url` for a self-hosted server.
  * @property needsReauth why the user must reconnect, or null if the account works. Saved so the
  *   reminder survives a restart.
+ * @property grantedScopes the OAuth scopes the service granted at the last sign-in, or null when that's
+ *   unknown (API keys, accounts imported from the old app or saved before scopes were recorded). Only a
+ *   known list can say a plugin needs more access.
  */
 @Serializable
 data class ConnectedAccount(
@@ -23,6 +26,7 @@ data class ConnectedAccount(
     val methodIndex: Int,
     val fields: Map<String, String> = emptyMap(),
     val needsReauth: String? = null,
+    val grantedScopes: List<String>? = null,
 ) {
     /** Where this account's [Credential] lives in the secret store. */
     val secretKey: String

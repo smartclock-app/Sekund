@@ -82,7 +82,8 @@ class DeviceSignIn private constructor(
             val templates = AccountTemplates(definition, fields, startingCredential)
 
             val params = mutableMapOf<String, String>()
-            if (method.scopes.isNotEmpty()) params["scope"] = method.scopes.joinToString(method.scopeSeparator)
+            val scopes = registry.scopesToRequest(method.scopes, reconnect)
+            if (scopes.isNotEmpty()) params["scope"] = scopes.joinToString(method.scopeSeparator)
             val answer = registry.tokenEndpoint.post(
                 url = templates.fill(method.deviceCodeUrl),
                 params = params,
@@ -109,7 +110,7 @@ class DeviceSignIn private constructor(
             )
 
             signIn.job = registry.scope.launch {
-                val result = poll(registry, definition, method, methodIndex, fields, templates, startingCredential, code, reconnect)
+                val result = poll(registry, definition, method, methodIndex, fields, templates, startingCredential, code, reconnect, scopes)
                 alerts.clear(signIn.alertOwner)
                 signIn.current.value = result
             }
@@ -127,6 +128,7 @@ class DeviceSignIn private constructor(
             startingCredential: Credential,
             code: DeviceCodeResponse,
             reconnect: String?,
+            scopes: List<String>,
         ): DeviceSignInStatus {
             var intervalSeconds = code.interval
             var waitedSeconds = 0L
@@ -163,7 +165,8 @@ class DeviceSignIn private constructor(
                         refreshToken = tokens.refreshToken,
                         expiresAtEpochSeconds = registry.expiryFrom(tokens.expiresIn),
                     )
-                    val account = registry.saveSignIn(definition, methodIndex, fields, credential, reconnect)
+                    val granted = Scopes.granted(tokens.scope, scopes, method.scopeSeparator)
+                    val account = registry.saveSignIn(definition, methodIndex, fields, credential, reconnect, granted)
                     return DeviceSignInStatus.Connected(account)
                 }
 

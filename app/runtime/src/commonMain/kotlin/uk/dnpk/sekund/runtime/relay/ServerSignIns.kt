@@ -56,6 +56,8 @@ class ServerSignIns(
         val methodIndex: Int,
         val fields: Map<String, String>,
         val reconnect: String?,
+        /** The scopes asked for. The server doesn't pass on what was granted, so these are recorded. */
+        val scopes: List<String>,
     )
 
     private val lock = Mutex()
@@ -100,13 +102,14 @@ class ServerSignIns(
         val currentLink = link ?: throw IllegalStateException("Not connected to the Sekund server")
 
         val id = randomUrlSafe(9)
-        val request = RelayMessage.OAuthStart(id, providerId, method.scopes, method.scopeSeparator, method.extraAuthorizeParams)
+        val scopes = auth.scopesToRequest(method.scopes, reconnect)
+        val request = RelayMessage.OAuthStart(id, providerId, scopes, method.scopeSeparator, method.extraAuthorizeParams)
         val answer = currentLink.request(id, request, 30.seconds)
         if (answer is RelayMessage.Error) throw IllegalStateException(answer.message)
         if (answer !is RelayMessage.OAuthStarted) throw IllegalStateException("The Sekund server didn't answer")
 
         val signIn = ServerSignIn(answer.flowId, ServerSignInStatus.Waiting(answer.url, answer.expiresAt))
-        lock.withLock { pending[answer.flowId] = Pending(signIn, providerId, methodIndex, fields, reconnect) }
+        lock.withLock { pending[answer.flowId] = Pending(signIn, providerId, methodIndex, fields, reconnect, scopes) }
         alerts.show(alertOwner(answer.flowId), Alert(title = "Sign in to ${definition.name}", subtitle = "Scan the code or open ${answer.url}", qrCode = answer.url))
         return signIn
     }
@@ -165,7 +168,7 @@ class ServerSignIns(
                 expiresAtEpochSeconds = auth.expiryFrom(delivery.expiresInSeconds),
                 viaServer = true,
             )
-            val account = auth.saveSignIn(definition, waiting.methodIndex, waiting.fields, credential, waiting.reconnect)
+            val account = auth.saveSignIn(definition, waiting.methodIndex, waiting.fields, credential, waiting.reconnect, waiting.scopes)
             waiting.signIn.mutableStatus.value = ServerSignInStatus.Connected(account)
         } catch (error: IllegalStateException) {
             waiting.signIn.mutableStatus.value = ServerSignInStatus.Failed(error.message ?: "Couldn't save the sign-in")

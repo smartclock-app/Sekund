@@ -69,6 +69,12 @@ class AuthRegistry(
     private val currentAccounts = MutableStateFlow<List<ConnectedAccount>>(emptyList())
     private val refreshing = MutableStateFlow<Set<String>>(emptySet())
 
+    /**
+     * The scopes running plugin instances need from each account, by who asked ([ScopeUser]). Kept in
+     * memory only: instances register again every time they start.
+     */
+    private val wantedScopes = MutableStateFlow<Map<ScopeUser, Set<String>>>(emptyMap())
+
     /** Guards changes to the account list (and accounts.json) and the map of refresh locks below. */
     private val accountsLock = Mutex()
 
@@ -96,7 +102,7 @@ class AuthRegistry(
         accountsLock.withLock { currentAccounts.value = saved }
         for (account in saved) {
             val reason = account.needsReauth
-            if (reason != null) showReconnectAlert(account, reason)
+            if (reason != null) showReconnectAlert(account, reason) else updateMoreAccessAlert(account.id)
         }
     }
 
@@ -106,17 +112,76 @@ class AuthRegistry(
 
     /** The live state of one account. */
     fun state(accountId: String): Flow<AuthState> =
-        combine(currentAccounts, refreshing, currentProviders) { accounts, refreshingIds, providers ->
-            stateOf(accounts.firstOrNull { account -> account.id == accountId }, refreshingIds, providers)
+        combine(currentAccounts, refreshing, currentProviders, wantedScopes) { accounts, refreshingIds, providers, wanted ->
+            val account = accounts.firstOrNull { account -> account.id == accountId }
+            stateOf(account, refreshingIds, providers, missingScopes(account, wanted))
         }.distinctUntilChanged()
 
-    private fun stateOf(account: ConnectedAccount?, refreshingIds: Set<String>, providers: Map<String, AuthProviderDefinition>): AuthState {
+    private fun stateOf(
+        account: ConnectedAccount?,
+        refreshingIds: Set<String>,
+        providers: Map<String, AuthProviderDefinition>,
+        missingScopes: Set<String>,
+    ): AuthState {
         if (account == null) return AuthState.NotFound
         if (!providers.containsKey(account.provider)) return AuthState.NeedsReauth("The '${account.provider}' sign-in provider isn't installed")
         val reason = account.needsReauth
         if (reason != null) return AuthState.NeedsReauth(reason)
+        if (missingScopes.isNotEmpty()) return AuthState.NeedsReauth(MORE_ACCESS_NEEDED)
         if (refreshingIds.contains(account.id)) return AuthState.Refreshing
         return AuthState.Valid
+    }
+
+    // ---- Scopes ---------------------------------------------------------------------------------
+
+    /**
+     * Says that [user] (a plugin instance) needs [scopes] from [accountId]. If the account was granted
+     * fewer, it shows "more access needed" and a reconnect alert until it signs in again (and that sign-in
+     * asks for these scopes too, see [scopesToRequest]). Replaces what the same user said before.
+     */
+    fun wantScopes(user: ScopeUser, scopes: Set<String>) {
+        if (wantedScopes.value[user] == scopes) return
+        wantedScopes.update { wanted -> if (scopes.isEmpty()) wanted - user else wanted + (user to scopes) }
+        updateMoreAccessAlert(user.accountId)
+    }
+
+    /** Forgets every scope [owner] asked for (an instance stopped). */
+    fun releaseScopes(owner: String) {
+        val released = wantedScopes.value.keys.filter { user -> user.owner == owner }
+        if (released.isEmpty()) return
+        wantedScopes.update { wanted -> wanted - released.toSet() }
+        for (accountId in released.map { user -> user.accountId }.toSet()) updateMoreAccessAlert(accountId)
+    }
+
+    /** The scopes running instances need from [accountId] that it wasn't granted. Empty if the grant is unknown. */
+    fun missingScopes(accountId: String): Set<String> = missingScopes(account(accountId), wantedScopes.value)
+
+    private fun missingScopes(account: ConnectedAccount?, wanted: Map<ScopeUser, Set<String>>): Set<String> {
+        val granted = account?.grantedScopes ?: return emptySet()
+        val needed = wanted.filterKeys { user -> user.accountId == account.id }.values.flatten()
+        return Scopes.missing(needed, granted)
+    }
+
+    /**
+     * The scopes a sign-in should ask for: the method's own, plus (when reconnecting) everything the
+     * account already has and everything running instances need from it, so one sign-in covers them all.
+     */
+    fun scopesToRequest(methodScopes: List<String>, reconnect: String?): List<String> {
+        if (reconnect == null) return methodScopes
+        val account = account(reconnect) ?: return methodScopes
+        val needed = wantedScopes.value.filterKeys { user -> user.accountId == reconnect }.values.flatten()
+        return Scopes.union(methodScopes, account.grantedScopes.orEmpty(), needed)
+    }
+
+    /** Shows or clears the "more access needed" alert, unless the account already shows another reconnect reason. */
+    private fun updateMoreAccessAlert(accountId: String) {
+        val account = account(accountId) ?: return
+        if (account.needsReauth != null) return // its own reconnect alert is already showing
+        if (missingScopes(accountId).isEmpty()) {
+            alerts.clear(alertOwner(accountId))
+        } else {
+            showReconnectAlert(account, MORE_ACCESS_NEEDED)
+        }
     }
 
     // ---- Connecting and removing ----------------------------------------------------------------
@@ -151,6 +216,8 @@ class AuthRegistry(
     /**
      * Stores a finished sign-in: saves the credential, adds (or updates) the account, clears any
      * reconnect alert. Used by every sign-in method.
+     *
+     * @param grantedScopes what an OAuth sign-in was granted (see [Scopes.granted]); null when unknown.
      */
     internal suspend fun saveSignIn(
         definition: AuthProviderDefinition,
@@ -158,6 +225,7 @@ class AuthRegistry(
         fields: Map<String, String>,
         credential: Credential,
         reconnect: String?,
+        grantedScopes: List<String>? = null,
     ): ConnectedAccount {
         val cleanFields = AccountTemplates.cleanFields(fields)
         val label = fetchLabel(definition, cleanFields, credential) ?: defaultLabel(definition, cleanFields)
@@ -169,6 +237,7 @@ class AuthRegistry(
             methodIndex = methodIndex,
             fields = cleanFields,
             needsReauth = null,
+            grantedScopes = grantedScopes,
         )
         writeCredential(account, credential)
         accountsLock.withLock {
@@ -176,6 +245,8 @@ class AuthRegistry(
             saveAccounts(updated)
         }
         alerts.clear(alertOwner(account.id))
+        // A sign-in that still didn't grant everything (the person unticked a permission) asks again.
+        updateMoreAccessAlert(account.id)
         log.i { "Connected ${definition.id} account ${account.id}" }
         return account
     }
@@ -549,5 +620,11 @@ class AuthRegistry(
     companion object {
         /** The alert owner for one account's reconnect reminder. */
         fun alertOwner(accountId: String): String = "auth:$accountId"
+
+        /** The [AuthState.NeedsReauth] reason when a plugin needs scopes the account wasn't granted. */
+        const val MORE_ACCESS_NEEDED = "More access needed"
     }
 }
+
+/** Who asked for scopes from an account (see [AuthRegistry.wantScopes]): an instance id and the account. */
+data class ScopeUser(val owner: String, val accountId: String)
