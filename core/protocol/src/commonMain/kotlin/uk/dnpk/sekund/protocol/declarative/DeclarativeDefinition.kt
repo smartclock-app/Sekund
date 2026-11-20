@@ -6,7 +6,7 @@ import uk.dnpk.sekund.protocol.plugin.PluginManifest
 import uk.dnpk.sekund.protocol.settings.SettingsDescriptor
 
 /**
- * A widget (or photo source) described entirely in JSON: call an API, pick values out of the answer,
+ * A widget (or photo or calendar source) described entirely in JSON: call an API, pick values out of the answer,
  * show them with a built-in template. No code runs, so a definition can be installed at runtime
  * (a file in `<config>/widgets/`, or `PUT /v1/declarative-widgets/{id}`) without rebuilding the app.
  *
@@ -29,7 +29,8 @@ import uk.dnpk.sekund.protocol.settings.SettingsDescriptor
  * docs/plugins/declarative-widgets.md for what placeholders and `|filters` are available.
  *
  * @property manifest who this is and what it needs. `requires.auth` must list any provider a source signs in with.
- * @property kind what the definition provides: a widget, or photos for the slideshow clock face.
+ * @property kind what the definition provides: a widget, photos for the slideshow clock face, or events
+ *   for calendar widgets.
  * @property locations widgets only: where it may be placed (`"main"`, `"sidebar"`).
  * @property hosts the only addresses requests may go to. A URL that doesn't start with one of these is
  *   refused, so a definition can't send settings anywhere unexpected. May use `{settings.x}` (self-hosted services).
@@ -65,6 +66,13 @@ enum class DefinitionKind {
     /** Photos for the slideshow clock face. Each mapped row must have a `url`. */
     @SerialName("photoSource")
     PhotoSource,
+
+    /**
+     * Events for calendar widgets. Each mapped row must have a `title` and a `start`; see
+     * docs/plugins/declarative-widgets.md for the optional fields.
+     */
+    @SerialName("calendarSource")
+    CalendarSource,
 }
 
 /**

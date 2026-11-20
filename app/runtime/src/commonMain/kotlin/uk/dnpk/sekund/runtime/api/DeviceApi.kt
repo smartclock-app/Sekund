@@ -190,6 +190,7 @@ class DeviceApi(
         val kind = when (loaded.definition.kind) {
             DefinitionKind.Widget -> "widget"
             DefinitionKind.PhotoSource -> "photoSource"
+            DefinitionKind.CalendarSource -> "calendarSource"
         }
         DefinitionSummary(loaded.id, loaded.definition.manifest.name, kind, loaded.isBuiltIn)
     }

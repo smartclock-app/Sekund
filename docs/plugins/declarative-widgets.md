@@ -47,7 +47,7 @@ Comments and trailing commas are allowed.
 | Key | Required | What it is |
 |---|---|---|
 | `manifest` | yes | `id` (lowercase, digits, dashes; also the widget type), `name`, `version`, optional `description`, and `requires.auth` for any sign-in provider a source uses. |
-| `kind` | no | `"widget"` (default) or `"photoSource"` (photos for the slideshow clock face). |
+| `kind` | no | `"widget"` (default), `"photoSource"` (photos for the slideshow clock face) or `"calendarSource"` (events for calendar widgets). |
 | `locations` | no | Widgets: where they may go, `"main"` and/or `"sidebar"`. Default `["sidebar"]`. |
 | `hosts` | yes | The only addresses requests may go to. A URL outside these is refused. May use `{settings.x}` for self-hosted services. |
 | `settings` | no | The settings form: `{ "fields": [...] }`, in the same format as compiled plugins' descriptors (`text`, `number`, `toggle`, `choice`, `duration`, `color`, `textList`, `objectList`, `account`, `instanceRefs`). |
@@ -89,6 +89,42 @@ and, for row templates, the row's fields.
 
 With `"kind": "photoSource"`, `map.rows` must produce `url` for each photo, and may produce `id`,
 `caption` and `takenAt`. The slideshow clock face fetches the URLs with the source's account.
+
+### Calendar sources
+
+With `"kind": "calendarSource"`, each row of `map.rows` becomes an event in calendar widgets (add the
+source to a calendar widget's sources, like Google Calendar). Save it as `<id>.calendar.json`.
+
+| Row field | Required | Meaning |
+|---|---|---|
+| `title` | yes | The event's title. |
+| `start` | yes | When it starts: ISO with or without an offset, a plain date, or a Unix timestamp (as the `date` filter reads). |
+| `end` | no | When it ends. Without it: an hour after `start`, or the next day for an all-day event. |
+| `allDay` | no | `true` or `false`. Without it, a plain date like `2026-11-24` makes an all-day event. |
+| `id` | no | Unique within the source. Default: start and title together. |
+| `subtitle` | no | A second line under the title. |
+| `color` | no | The bar next to the event, `#RRGGBB`. Empty or unreadable: the widget's default. |
+
+Rows without a title or a readable start are skipped. Example (a made-up bin collection API):
+
+```json
+{
+  "manifest": { "id": "bins", "name": "Bin days", "version": "1.0.0" },
+  "kind": "calendarSource",
+  "hosts": ["https://bins.example.com/"],
+  "settings": { "fields": [{ "kind": "text", "key": "uprn", "label": "Property number", "required": true }] },
+  "source": {
+    "url": "https://bins.example.com/api/collections?uprn={settings.uprn|urlencode}",
+    "refresh": "12h",
+    "map": { "rows": { "path": "$.collections", "fields": {
+      "title": "{$.bin} bin",
+      "start": "{$.date}",
+      "color": "{$.bin|lookup:binColours}"
+    } } }
+  },
+  "lookups": { "binColours": { "Green": "#2E7D32", "Black": "#424242", "*": "" } }
+}
+```
 
 ## Templates
 

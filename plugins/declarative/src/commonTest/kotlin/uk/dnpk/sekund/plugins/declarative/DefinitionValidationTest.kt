@@ -44,4 +44,16 @@ class DefinitionValidationTest {
         )
         assertEquals(listOf("source.map.rows"), parsed.issues.map { issue -> issue.path })
     }
+
+    @Test
+    fun aCalendarSourceMustMapTitleAndStart() {
+        val parsed = DeclarativeParser.parse(
+            """
+            { "manifest": { "id": "bins", "name": "Bins", "version": "1" }, "kind": "calendarSource",
+              "hosts": ["https://x.example.com/"],
+              "source": { "url": "https://x.example.com/", "map": { "rows": { "path": "$", "fields": { "title": "{$.bin}" } } } } }
+            """,
+        )
+        assertEquals(listOf("source.map.rows"), parsed.issues.map { issue -> issue.path })
+    }
 }

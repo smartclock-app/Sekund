@@ -47,7 +47,7 @@ data class AppPaths(
     val deviceFile: Path
         get() = Path(dataDir, "device.json")
 
-    /** Declarative widget and photo source definitions (`*.widget.json`, `*.photos.json`). */
+    /** Declarative widget, photo source and calendar source definitions (`*.widget.json`, `*.photos.json`, `*.calendar.json`). */
     val widgetsDir: Path
         get() = Path(configDir, "widgets")
 

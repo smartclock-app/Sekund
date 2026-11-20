@@ -64,7 +64,7 @@ object ImportDetector {
         val fileName = url.substringBefore('?').substringBefore('#').substringAfterLast('/').lowercase()
         return when {
             fileName.endsWith(".auth.json") -> authProvider(text)
-            fileName.endsWith(".widget.json") || fileName.endsWith(".photos.json") -> widget(text)
+            isDefinitionFile(fileName) -> widget(text)
             else -> byContent(text)
         }
     }
@@ -77,7 +77,7 @@ object ImportDetector {
             parsed.containsKey("methods") && parsed.containsKey("baseUrls") -> authProvider(text)
             else -> DetectedImport.Unusable(
                 "Sekund doesn't know what this file is. It can install an old Sekund config.json, a widget " +
-                    "(*.widget.json, *.photos.json) or a sign-in provider (*.auth.json).",
+                    "(*.widget.json, *.photos.json, *.calendar.json) or a sign-in provider (*.auth.json).",
             )
         }
     }
@@ -89,6 +89,10 @@ object ImportDetector {
         val summary = ImportSummary(what = "Settings from the old Sekund app", name = "config.json", hosts = emptyList(), notes = notes)
         return DetectedImport.LegacyConfig(text, summary)
     }
+
+    /** A declarative definition's usual file name: widget, photo source or calendar source. */
+    private fun isDefinitionFile(fileName: String): Boolean =
+        fileName.endsWith(".widget.json") || fileName.endsWith(".photos.json") || fileName.endsWith(".calendar.json")
 
     private fun widget(text: String): DetectedImport {
         val parsed = DeclarativeParser.parse(text)
@@ -106,6 +110,7 @@ object ImportDetector {
         val what = when (definition.kind) {
             DefinitionKind.Widget -> "Widget"
             DefinitionKind.PhotoSource -> "Photo source"
+            DefinitionKind.CalendarSource -> "Calendar source"
         }
         val notes = mutableListOf<String>()
         val providers = definition.manifest.requires.auth.map { requirement -> requirement.provider }

@@ -72,6 +72,12 @@ object DeclarativeParser {
                     issues.add(DefinitionIssue("source.map.rows", "A photo source must map rows with a \"url\" field"))
                 }
             }
+            DefinitionKind.CalendarSource -> {
+                val rows = definition.source.map.rows
+                if (rows == null || !rows.fields.containsKey("title") || !rows.fields.containsKey("start")) {
+                    issues.add(DefinitionIssue("source.map.rows", "A calendar source must map rows with \"title\" and \"start\" fields"))
+                }
+            }
         }
 
         checkSource("source", definition.source, definition, settingKeys, issues)

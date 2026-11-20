@@ -39,7 +39,7 @@ data class LoadedDefinition(
 }
 
 /**
- * The declarative widgets and photo sources: built-in definitions plus the user's `*.json` files in
+ * The declarative widgets, photo sources and calendar sources: built-in definitions plus the user's `*.json` files in
  * `<config>/widgets/`. A user file with the same id as a built-in one replaces it.
  *
  * Each definition becomes an "extra" plugin in the [PluginRegistry], so its instances, settings and
@@ -174,6 +174,7 @@ class DeclarativeWidgets(
     private fun fileNameFor(definition: DeclarativeDefinition): String = when (definition.kind) {
         DefinitionKind.Widget -> "${definition.manifest.id}.widget.json"
         DefinitionKind.PhotoSource -> "${definition.manifest.id}.photos.json"
+        DefinitionKind.CalendarSource -> "${definition.manifest.id}.calendar.json"
     }
 
     private fun read(file: Path): String = fileSystem.source(file).buffered().use { source -> source.readString() }

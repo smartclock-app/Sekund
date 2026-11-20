@@ -20,7 +20,7 @@ The file name decides first, then the content:
 
 | File | Recognised by | Installed as |
 |---|---|---|
-| `*.widget.json`, `*.photos.json` | a `manifest` | `<config>/widgets/<id>.widget.json` (or `.photos.json`) — see [declarative widgets](plugins/declarative-widgets.md) |
+| `*.widget.json`, `*.photos.json`, `*.calendar.json` | a `manifest` | `<config>/widgets/<id>.widget.json` (or `.photos.json`, `.calendar.json`) — see [declarative widgets](plugins/declarative-widgets.md) |
 | `*.auth.json` | `methods` and `baseUrls` | `<config>/auth-providers/<id>.auth.json` |
 | an old Sekund `config.json` | `widgets` and no `instances` | replaces the current setup, like `POST /v1/import/legacy` (config.json is backed up first) |
 

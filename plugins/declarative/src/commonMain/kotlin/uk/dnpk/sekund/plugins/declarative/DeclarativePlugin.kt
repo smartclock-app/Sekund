@@ -44,6 +44,16 @@ class DeclarativePlugin(private val definition: DeclarativeDefinition) : SekundP
                     create = { context -> DeclarativePhotoSource(definition, context) },
                 ),
             )
+            DefinitionKind.CalendarSource -> registrar.contribute(
+                Contribution(
+                    point = ExtensionPoints.CalendarSources,
+                    type = manifest.id,
+                    name = manifest.name,
+                    description = manifest.description,
+                    settings = settings,
+                    create = { context -> DeclarativeCalendarSource(definition, context) },
+                ),
+            )
         }
     }
 
