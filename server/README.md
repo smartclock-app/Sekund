@@ -13,9 +13,9 @@ Ktor (Netty) + Exposed on SQLite (PostgreSQL optional). Everything is assembled 
 | `db` | The tables (`Tables.kt`) and `ServerDatabase` (creates missing tables; `tx { }` = one transaction). |
 | `users` | `UserStore` (accounts, sessions) and `PasswordHasher` (Argon2id). |
 | `devices` | `DeviceStore`: claimed devices and their token hashes. |
-| `relay` | `DeviceSocket` (one device's WebSocket), `DeviceConnection` (send / request-and-wait), `RelayHub` (who's online, claim codes, RPC, events), `Outbox` (at-least-once delivery). |
+| `relay` | `DeviceSocket` (one device's WebSocket), `DeviceConnection` (send / request-and-wait), `RelayHub` (who's online, claim codes, RPC, events), `Outbox` (at-least-once delivery, queued in the database). |
 | `webhooks` | `WebhookStore` (hook id → device and key) and `WebhookRelay`. |
-| `oauth` | `OAuthHost`: starts sign-ins, handles the provider's callback, refreshes tokens. |
+| `oauth` | `OAuthHost`: starts sign-ins, handles the provider's callback, refreshes tokens. `OAuthFlowStore`: sign-ins in progress (in the database). |
 | `http` | The routes, one file per area, and `ServerModule` (JSON, WebSockets, errors). |
 
 To add a new message from devices: add it to `RelayMessage` in `:core:protocol`, handle it in

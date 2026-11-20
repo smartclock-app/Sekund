@@ -129,7 +129,9 @@ paired token) or `https://<server>/v1/devices/<deviceId>` (with a server session
 
 ## Limits
 
-- Messages waiting for an offline device (webhook calls, delivered sign-ins) are kept in memory, at most
-  100 per device, so a server restart loses them. Devices keep polling, so nothing is lost for long.
-- Sign-ins in progress are also in memory: restarting the server (or the device) mid-sign-in means starting it again.
+- Messages waiting for an offline device (webhook calls, delivered sign-ins) are kept in the database and
+  survive a restart, but at most 100 wait per device (the oldest are dropped) and none for longer than 7 days.
+- Sign-ins in progress are also in the database and last 10 minutes, so restarting the server mid-sign-in is
+  fine; restarting the device mid-sign-in means starting it again.
+- Expired messages and sign-ins are deleted every 10 minutes.
 - One device id can belong to one account. Removing the device from its account frees it.

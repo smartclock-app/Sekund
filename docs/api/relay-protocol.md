@@ -124,7 +124,7 @@ only be sent to the real provider. The device marks such accounts `viaServer` an
 
 `webhook.event`, `credential.delivered` and `oauth.failed` are **at-least-once**: the server keeps each
 one until the device answers `ack`, and sends whatever is still waiting every time the device reconnects. A
-device can therefore see a message twice and ignores repeats by `id`. The queue is in memory (at most 100
-messages per device; the oldest are dropped), so a server restart loses it — harmless for webhooks, as
-devices keep polling. Everything else is best-effort: an `rpc.request` to a device that drops is answered
+device can therefore see a message twice and ignores repeats by `id`. The queue is kept in the server's
+database, so it survives a server restart; at most 100 messages wait per device (the oldest are dropped), and
+none for longer than 7 days. Everything else is best-effort: an `rpc.request` to a device that drops is answered
 `504` and the companion retries.
