@@ -1,5 +1,6 @@
 package uk.dnpk.sekund.protocol.diagnostics
 
+import uk.dnpk.sekund.protocol.SekundJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -36,5 +37,23 @@ class ReportScrubbingTest {
         assertTrue(ReportScrubbing.isSecretHeader("cookie"))
         assertTrue(ReportScrubbing.isSecretHeader("Set-Cookie"))
         assertFalse(ReportScrubbing.isSecretHeader("Accept"))
+    }
+
+    @Test
+    fun `secret-looking values are removed from JSON and the rest is kept`() {
+        val json = SekundJson.parseToJsonElement(
+            """{ "id": "google", "methods": [ { "client": { "id": "abc", "secret": "s3cret" } } ],
+                 "settings": { "apiKey": "k", "api_key": "k2", "password": "p", "city": "Leeds", "count": 3,
+                               "url": "https://x.example/feed?token=t", "tokens": { "accent": "#ff0000" } } }""",
+        )
+
+        val text = ReportScrubbing.scrubJson(json).toString()
+
+        for (secret in listOf("s3cret", "\"k\"", "k2", "\"p\"", "token=t")) {
+            assertFalse(secret in text, "$secret should be gone: $text")
+        }
+        for (kept in listOf("google", "abc", "Leeds", "3", "https://x.example/feed?[removed]", "#ff0000")) {
+            assertTrue(kept in text, "$kept should stay: $text")
+        }
     }
 }
