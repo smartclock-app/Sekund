@@ -3,6 +3,7 @@ package uk.dnpk.sekund.server.http
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.install
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
@@ -29,6 +30,8 @@ private val log = LoggerFactory.getLogger("Server")
  */
 fun Application.serverModule(server: SekundServer) {
     install(ContentNegotiation) { json(SekundJson) }
+    // Stops the server's background work (deliveries, the expiry sweep) along with the application.
+    monitor.subscribe(ApplicationStopped) { server.close() }
     install(WebSockets) {
         // Protocol-level pings keep connections through proxies alive and notice dead ones.
         pingPeriodMillis = 30_000

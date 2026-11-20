@@ -18,7 +18,7 @@ class ServerDatabase(settings: DatabaseSettings) {
     private val database: Database = connect(settings)
 
     init {
-        tx { SchemaUtils.create(UsersTable, SessionsTable, DevicesTable, WebhooksTable) }
+        tx { SchemaUtils.create(UsersTable, SessionsTable, DevicesTable, WebhooksTable, OutboxTable, OAuthFlowsTable) }
     }
 
     /** Runs [block] in one transaction and returns its result. */

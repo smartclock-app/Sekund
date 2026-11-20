@@ -56,3 +56,38 @@ object WebhooksTable : Table("webhooks") {
         uniqueIndex(deviceId, key)
     }
 }
+
+/**
+ * Messages waiting for a device to acknowledge them (see Outbox): webhook events and delivered
+ * sign-ins. [seq] keeps them in the order they were queued; [messageId] is the id inside [message]
+ * (the JSON of a RelayMessage) that the device's `ack` names. Rows older than [expiresAt] are swept.
+ */
+object OutboxTable : Table("outbox") {
+    val seq = long("seq").autoIncrement()
+    val deviceId = text("device_id")
+    val messageId = text("message_id")
+    val message = text("message")
+    val queuedAt = long("queued_at")
+    val expiresAt = long("expires_at")
+    override val primaryKey = PrimaryKey(seq)
+
+    init {
+        uniqueIndex(deviceId, messageId)
+    }
+}
+
+/**
+ * Sign-ins started with the server's OAuth clients and not finished yet (see OAuthHost). [request] is
+ * the JSON of the device's `oauth.start`. [codeVerifier] is the PKCE secret; it's only useful together
+ * with a code from the provider, and the row is deleted when the sign-in finishes or expires.
+ */
+object OAuthFlowsTable : Table("oauth_flows") {
+    val flowId = text("flow_id")
+    val deviceId = text("device_id")
+    val provider = text("provider")
+    val request = text("request")
+    val state = text("state").uniqueIndex()
+    val codeVerifier = text("code_verifier")
+    val expiresAt = long("expires_at")
+    override val primaryKey = PrimaryKey(flowId)
+}

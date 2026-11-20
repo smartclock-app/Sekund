@@ -9,6 +9,8 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import uk.dnpk.sekund.server.Secrets
 import uk.dnpk.sekund.server.db.DevicesTable
+import uk.dnpk.sekund.server.db.OAuthFlowsTable
+import uk.dnpk.sekund.server.db.OutboxTable
 import uk.dnpk.sekund.server.db.ServerDatabase
 import uk.dnpk.sekund.server.db.WebhooksTable
 import kotlin.time.Clock
@@ -84,11 +86,16 @@ class DeviceStore(
         }
     }
 
-    /** Forgets a device (and its webhooks). Returns false if [ownerId] doesn't own [deviceId]. */
+    /**
+     * Forgets a device (and its webhooks, waiting messages and unfinished sign-ins). Returns false if
+     * [ownerId] doesn't own [deviceId].
+     */
     fun remove(ownerId: String, deviceId: String): Boolean = database.tx {
         val owned = !DevicesTable.selectAll().where { (DevicesTable.id eq deviceId) and (DevicesTable.ownerId eq ownerId) }.empty()
         if (!owned) return@tx false
         WebhooksTable.deleteWhere { WebhooksTable.deviceId eq deviceId }
+        OutboxTable.deleteWhere { OutboxTable.deviceId eq deviceId }
+        OAuthFlowsTable.deleteWhere { OAuthFlowsTable.deviceId eq deviceId }
         DevicesTable.deleteWhere { DevicesTable.id eq deviceId }
         true
     }

@@ -2,10 +2,23 @@ package uk.dnpk.sekund.server.relay
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.slf4j.LoggerFactory
+import uk.dnpk.sekund.protocol.SekundJson
 import uk.dnpk.sekund.protocol.relay.RelayMessage
+import uk.dnpk.sekund.server.db.OutboxTable
+import uk.dnpk.sekund.server.db.ServerDatabase
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -14,48 +27,98 @@ import kotlin.time.Duration.Companion.seconds
  * sent again every time the device reconnects ("at-least-once": a device may see a message twice and
  * ignores repeats by id).
  *
- * Kept in memory, at most [MAX_PER_DEVICE] per device (the oldest are dropped), so a server restart
- * loses what was waiting. For webhooks that's harmless: devices still poll as a fallback.
+ * Waiting messages are rows in the database ([OutboxTable]), so they survive a server restart. At most
+ * [MAX_PER_DEVICE] wait per device (the oldest are dropped), and none for longer than [KEEP_FOR]
+ * ([sweep] deletes those).
  */
 class Outbox(
+    private val database: ServerDatabase,
     private val connectionOf: suspend (deviceId: String) -> DeviceConnection?,
     private val scope: CoroutineScope,
+    private val clock: Clock = Clock.System,
 ) {
     private val log = LoggerFactory.getLogger("Outbox")
-    private val lock = Mutex()
-    private val waiting = mutableMapOf<String, LinkedHashMap<String, RelayMessage>>()
 
     /** Queues [message] (whose id is [id]) for [deviceId] and sends it now if the device is connected. */
     suspend fun deliver(deviceId: String, id: String, message: RelayMessage) {
-        lock.withLock {
-            val queue = waiting.getOrPut(deviceId) { LinkedHashMap() }
-            queue[id] = message
-            while (queue.size > MAX_PER_DEVICE) {
-                val oldest = queue.keys.first()
-                queue.remove(oldest)
-                log.warn("Dropped an undelivered message for $deviceId (too many waiting)")
+        val json = SekundJson.encodeToString(RelayMessage.serializer(), message)
+        val now = clock.now()
+        database.tx {
+            // Queuing the same id twice replaces the earlier copy.
+            OutboxTable.deleteWhere { (OutboxTable.deviceId eq deviceId) and (OutboxTable.messageId eq id) }
+            OutboxTable.insert { row ->
+                row[OutboxTable.deviceId] = deviceId
+                row[OutboxTable.messageId] = id
+                row[OutboxTable.message] = json
+                row[OutboxTable.queuedAt] = now.toEpochMilliseconds()
+                row[OutboxTable.expiresAt] = (now + KEEP_FOR).toEpochMilliseconds()
             }
+            dropOldestOver(deviceId)
         }
         val connection = connectionOf(deviceId) ?: return
         scope.launch { send(connection, id, message) }
     }
 
-    /** The device just (re)connected: sends everything still waiting for it. */
+    /** The device just (re)connected: sends everything still waiting for it, oldest first. */
     suspend fun resend(connection: DeviceConnection) {
-        val pending = lock.withLock { waiting[connection.deviceId]?.toList() ?: emptyList() }
-        for ((id, message) in pending) {
+        for ((id, message) in waiting(connection.deviceId)) {
             scope.launch { send(connection, id, message) }
         }
     }
 
     /** How many messages are waiting for [deviceId] (for tests and logs). */
-    suspend fun waitingFor(deviceId: String): Int = lock.withLock { waiting[deviceId]?.size ?: 0 }
+    fun waitingFor(deviceId: String): Int = database.tx {
+        OutboxTable.selectAll().where { OutboxTable.deviceId eq deviceId }.count().toInt()
+    }
+
+    /** Deletes messages that have waited longer than [KEEP_FOR]. Returns how many. */
+    fun sweep(): Int = database.tx {
+        val now = clock.now().toEpochMilliseconds()
+        OutboxTable.deleteWhere { OutboxTable.expiresAt lessEq now }
+    }
+
+    /** The messages waiting for [deviceId] as (id, message) pairs, oldest first. */
+    private fun waiting(deviceId: String): List<Pair<String, RelayMessage>> = database.tx {
+        val now = clock.now().toEpochMilliseconds()
+        OutboxTable.selectAll()
+            .where { OutboxTable.deviceId eq deviceId }
+            .orderBy(OutboxTable.seq, SortOrder.ASC)
+            .filter { row -> row[OutboxTable.expiresAt] > now }
+            .mapNotNull { row ->
+                val message = decode(row[OutboxTable.message]) ?: return@mapNotNull null
+                Pair(row[OutboxTable.messageId], message)
+            }
+    }
+
+    /** Must be called inside a transaction. Keeps only the newest [MAX_PER_DEVICE] rows for [deviceId]. */
+    private fun dropOldestOver(deviceId: String) {
+        val seqs = OutboxTable.select(OutboxTable.seq)
+            .where { OutboxTable.deviceId eq deviceId }
+            .orderBy(OutboxTable.seq, SortOrder.DESC)
+            .map { row -> row[OutboxTable.seq] }
+        val tooOld = seqs.drop(MAX_PER_DEVICE)
+        if (tooOld.isEmpty()) return
+        OutboxTable.deleteWhere { OutboxTable.seq inList tooOld }
+        log.warn("Dropped ${tooOld.size} undelivered message(s) for $deviceId (too many waiting)")
+    }
+
+    /** A stored message, or null if it can't be read any more (e.g. written by a newer server version). */
+    private fun decode(json: String): RelayMessage? {
+        try {
+            return SekundJson.decodeFromString(RelayMessage.serializer(), json)
+        } catch (error: IllegalArgumentException) { // SerializationException is one of these
+            log.warn("Skipped a stored message that couldn't be read: ${error.message}")
+            return null
+        }
+    }
 
     private suspend fun send(connection: DeviceConnection, id: String, message: RelayMessage) {
         try {
             val reply = connection.request(id, message, ACK_TIMEOUT)
             if (reply is RelayMessage.Ack) {
-                lock.withLock { waiting[connection.deviceId]?.remove(id) }
+                database.tx {
+                    OutboxTable.deleteWhere { (OutboxTable.deviceId eq connection.deviceId) and (OutboxTable.messageId eq id) }
+                }
             }
         } catch (error: Exception) {
             // The connection broke; it'll be sent again when the device is back.
@@ -66,5 +129,8 @@ class Outbox(
     companion object {
         const val MAX_PER_DEVICE = 100
         val ACK_TIMEOUT = 30.seconds
+
+        /** How long a message waits for its device before it's dropped. */
+        val KEEP_FOR: Duration = 7.days
     }
 }

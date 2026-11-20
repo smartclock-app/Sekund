@@ -13,6 +13,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import uk.dnpk.sekund.protocol.SekundJson
 import uk.dnpk.sekund.protocol.server.Credentials
 import uk.dnpk.sekund.protocol.server.SessionStarted
@@ -20,13 +24,24 @@ import uk.dnpk.sekund.server.config.DatabaseConfig
 import uk.dnpk.sekund.server.config.ServerConfig
 import uk.dnpk.sekund.server.http.serverModule
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
-/** A server with a fresh SQLite database in a temporary file. [http] is what it uses to call OAuth providers. */
-fun newTestServer(config: ServerConfig = ServerConfig(), http: HttpClient = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })): SekundServer {
+/** A fresh, empty SQLite database file, deleted when the tests finish. */
+fun newTestDatabaseFile(): File {
     val file = File.createTempFile("sekund-server-test", ".db")
     file.deleteOnExit()
-    return SekundServer(config.copy(database = DatabaseConfig("jdbc:sqlite:${file.absolutePath}")), http = http)
+    return file
 }
+
+/**
+ * A server with its SQLite database in [databaseFile] (a fresh one unless given: pass the same file to
+ * a second server to simulate a restart). [http] is what it uses to call OAuth providers.
+ */
+fun newTestServer(
+    config: ServerConfig = ServerConfig(),
+    http: HttpClient = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }),
+    databaseFile: File = newTestDatabaseFile(),
+): SekundServer = SekundServer(config.copy(database = DatabaseConfig("jdbc:sqlite:${databaseFile.absolutePath}")), http = http)
 
 /** Installs [server] in a `testApplication` and returns a JSON + WebSocket client for it. */
 fun ApplicationTestBuilder.startServer(server: SekundServer): HttpClient {
@@ -42,3 +57,13 @@ suspend fun HttpClient.signUp(username: String, password: String = "correct hors
         contentType(ContentType.Application.Json)
         setBody(Credentials(username, password))
     }.body()
+
+/**
+ * Waits (up to 5 seconds of real time) until [condition] is true, for things the server finishes in
+ * the background, like deleting a message once its ack arrives.
+ */
+suspend fun eventually(condition: () -> Boolean) = withContext(Dispatchers.Default) {
+    withTimeout(5.seconds) {
+        while (!condition()) delay(20)
+    }
+}

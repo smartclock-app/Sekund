@@ -5,6 +5,8 @@ import io.ktor.client.engine.cio.CIO
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.dnpk.sekund.protocol.relay.RelayMessage
 import uk.dnpk.sekund.server.config.ServerConfig
@@ -18,7 +20,9 @@ import uk.dnpk.sekund.server.relay.RelayHub
 import uk.dnpk.sekund.server.users.UserStore
 import uk.dnpk.sekund.server.webhooks.WebhookRelay
 import uk.dnpk.sekund.server.webhooks.WebhookStore
+import org.slf4j.LoggerFactory
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Builds and holds everything the server is made of, with plain constructor calls (like the app's
@@ -30,6 +34,8 @@ class SekundServer(
     /** For talking to OAuth providers (tests pass one with a mock engine). */
     http: HttpClient = HttpClient(CIO),
 ) {
+    private val log = LoggerFactory.getLogger("SekundServer")
+
     val database: ServerDatabase = ServerDatabase(config.database)
 
     val users: UserStore = UserStore(database, config.allowSignups, clock = clock)
@@ -49,7 +55,7 @@ class SekundServer(
     )
 
     /** Webhook events (and later sign-ins) waiting for a device to acknowledge them. */
-    val outbox: Outbox = Outbox(connectionOf = { deviceId -> relay.onlineConnection(deviceId) }, scope = scope)
+    val outbox: Outbox = Outbox(database, connectionOf = { deviceId -> relay.onlineConnection(deviceId) }, scope = scope, clock = clock)
 
     /** Public webhook URLs, and passing what's posted to them on to devices. */
     val webhooks: WebhookRelay = WebhookRelay(WebhookStore(database, clock), outbox, config.publicUrl)
@@ -64,6 +70,33 @@ class SekundServer(
         serverUrl = config.publicUrl ?: "",
         handleMessage = { connection, message -> handleDeviceMessage(connection, message) },
     )
+
+    init {
+        sweepExpired()
+    }
+
+    /**
+     * Every [SWEEP_EVERY] (and once at startup), deletes rows that have expired: messages nobody
+     * collected and sign-ins nobody finished.
+     */
+    private fun sweepExpired() {
+        scope.launch {
+            while (true) {
+                try {
+                    val messages = outbox.sweep()
+                    if (messages > 0) log.info("Dropped $messages message(s) that waited too long for their device")
+                } catch (error: Exception) {
+                    log.warn("Couldn't sweep expired rows: ${error.message}")
+                }
+                delay(SWEEP_EVERY)
+            }
+        }
+    }
+
+    /** Stops background work. What's waiting stays in the database for the next start. */
+    fun close() {
+        scope.cancel()
+    }
 
     /** What a device is told it can use once it's connected. */
     private fun welcomeFor(owner: String) = RelayMessage.Welcome(
@@ -81,5 +114,10 @@ class SekundServer(
             is RelayMessage.TokenRefresh -> scope.launch { connection.send(oauth.refresh(message)) }
             else -> {} // a message the server doesn't handle; ignore it
         }
+    }
+
+    companion object {
+        /** How often expired rows are deleted. */
+        val SWEEP_EVERY = 10.minutes
     }
 }
