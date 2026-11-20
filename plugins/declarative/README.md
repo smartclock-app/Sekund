@@ -1,6 +1,6 @@
 # plugins/declarative
 
-The engine behind **declarative widgets and photo sources**: JSON definitions that call an API, pick
+The engine behind **declarative widgets, photo sources and calendar sources**: JSON definitions that call an API, pick
 values out of the answer and show them with a built-in template. No code runs, so definitions can be
 installed while the app is running.
 
@@ -15,9 +15,9 @@ and server can check definitions too.
 built-in definitions ────┤  runtime: DeclarativeWidgets (load, validate, install, remove)
 PUT /v1/declarative-…  ──┘        │
                                   ▼  ::DeclarativePlugin (passed in by the app)
-                         DeclarativePlugin ── one widget / photo source contribution
+                         DeclarativePlugin ── one widget / photo / calendar source contribution
                                   │
-                         DeclarativeWidget / DeclarativePhotoSource (one per instance)
+                         DeclarativeWidget / …PhotoSource / …CalendarSource (one per instance)
                                   │
                          SourceRunner ── requests, forEach, paginate, hosts check, map
                          TemplateEngine ── "{$.main.temp|round}°" → "12°"
@@ -29,6 +29,7 @@ PUT /v1/declarative-…  ──┘        │
 | Type | What it does |
 |---|---|
 | `DeclarativePlugin` | Turns one definition into an ordinary `SekundPlugin`. |
+| `DeclarativePhotoSource` / `DeclarativeCalendarSource` | A `photoSource` or `calendarSource` definition as a photo or calendar source (`<id>.calendar.json`: rows map `title` and `start`, plus `end`, `allDay`, …). |
 | `SourceRunner` | Makes a source's requests (signed in via `context.auth` if it has `auth`) and maps the answers. |
 | `TemplateEngine` / `TemplateScope` | Fills in `{...}` placeholders and applies `|filters`. |
 | `JsonPathLite` | The small JSONPath subset: `$.a.b[0]`. |

@@ -1,7 +1,8 @@
 # :app:ui
 
 The design system: `SekundTheme` tokens (colours, type scale, spacing) and reusable components.
-Used by the shell and by plugins (which see it through `:app:sdk`).
+Used by the shell and by plugins (which see it through `:app:sdk`). Every token and component, with
+values, is described in [docs/design.md](../../docs/design.md).
 
 ## Theme
 

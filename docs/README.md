@@ -11,6 +11,7 @@
 
 **Extending Sekund**
 - [Writing plugins](plugins/authoring.md): a complete example plugin, accounts and webhooks.
+- [Design](design.md): tokens, palettes and components, and how plugins theme themselves.
 - [Declarative widgets](plugins/declarative-widgets.md): a widget from a JSON file, no Kotlin needed.
 
 **APIs** (for the companion and other clients)

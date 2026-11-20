@@ -1,7 +1,7 @@
 # plugins/calendar
 
 The **calendar widget**. It fetches nothing itself: it follows the calendar *sources* picked in its settings
-(Google, Trakt, ... contributed by other plugins to `ExtensionPoints.CalendarSources`), merges their events,
+(Google, Trakt, a declarative `<id>.calendar.json`, ... contributed to `ExtensionPoints.CalendarSources`), merges their events,
 and shows them grouped as "This Week", "Next Week", then by month.
 
 ## Files

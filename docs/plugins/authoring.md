@@ -113,7 +113,7 @@ class QuoteWidget(private val context: InstanceContext<QuoteSettings>) : Widget 
   `ColorToken` / `NumberToken` (`uk.dnpk.sekund.sdk.theme`) named `"<plugin id>.<name>"` with light and
   dark defaults, register it with `registrar.themeTokens(listOf(...))` in `register`, and read it with
   `Sekund.pluginToken(token)`. It then appears in Settings → Appearance and the companion. See
-  `CalendarTokens.kt` for an example. (Listen for the `ThemeChanged` event only if you draw outside Compose.)
+  `CalendarTokens.kt` for an example, and [design.md](../design.md) for every token and component. (Listen for the `ThemeChanged` event only if you draw outside Compose.)
 
 ### 4. The plugin object
 

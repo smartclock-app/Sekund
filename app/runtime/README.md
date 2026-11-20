@@ -27,8 +27,35 @@ The definition format is documented in `docs/plugins/authoring.md`.
   (`etagOf`) and `updateIfMatch` let the device API refuse stale writes.
 - `ConfigEdits`: everyday changes as plain functions (add/remove instances, move things in the layout), shared
   by the settings screens and the device API. `JsonMergePatch` is for `PATCH /v1/config`.
+- `ConfigFileWatcher` + `LiveConfigReload`: hand edits (a text editor, a network share, `adb push`) apply
+  straight away; `ContentHash` tells Sekund's own writes apart from someone else's.
+- `ConfigSchema` + `ConfigSchemaWriter`: `config.schema.json` next to config.json, rewritten when the
+  installed plugins change, so editors can autocomplete (docs/config.md).
+- `files/ConfigFolderDocuments` (jvmAndAndroid): the file rules behind the Android app's
+  `ConfigFolderProvider` (the "Sekund" entry in the Files app; docs/android.md).
 
 The config data classes (`AppConfig`...) live in `:core:protocol`, because the API and the companion use them too.
+
+## Theme and display (`runtime/theme`, `runtime/display`)
+
+- `ThemeController`: re-works the theme out whenever config.json's `theme` or the plugins change, and every
+  minute (so Auto mode switches on time); tells plugins when light/dark flips.
+- `ThemeResolver`: config.json's `theme` → `SekundThemeTokens`, with an `issues` list for bad values (each
+  replaced by the built-in one). `DarkSchedule` is Auto mode's timetable.
+- `CoreThemeTokens`, `ThemeDescriptors`, `ThemeEdits`: the token list, the Settings → Appearance forms (also
+  in `GET /v1/catalog`), and turning form values back into `theme.overrides`. See docs/design.md.
+- `DisplayController` (`AppGraph.display`) + `DisplayCare`: night dimming and burn-in pixel shift from
+  config.json's `display`; `DisplayForm` is its settings form. The UI applies them in `App.kt`.
+
+## Links, updates, diagnostics, old-app import
+
+- `links/`: `DeepLink` parses `sekund://` links; `DeepLinkHandler` always asks on screen first;
+  `ImportDetector` says what a fetched file will install (docs/deep-links.md).
+- `updates/`: `AppUpdater` decides when, `UpdateService` finds, downloads, verifies and installs; each
+  platform passes in its `UpdateInstaller` (docs/updates.md).
+- `diagnostics/`: `ErrorReporting` (Sentry, only with a DSN and when not turned off; scrubbed) and
+  `DiagnosticsExporter` (the diagnostics zip, no secrets) (docs/diagnostics.md).
+- `legacy/`: `LegacyImporter` turns the old Tauri app's config.json into a plan; `LegacyImport` applies it.
 
 ## Declarative widgets (`runtime/declarative`)
 
