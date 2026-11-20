@@ -1,6 +1,7 @@
 package uk.dnpk.sekund.runtime.api
 
 import co.touchlab.kermit.Logger
+import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -18,6 +19,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.RouteSelector
@@ -183,6 +185,13 @@ private fun Route.authenticatedRoutes(api: DeviceApi) {
     get("/logs") {
         val tail = call.request.queryParameters["tail"]?.toIntOrNull() ?: 200
         call.respond(api.graph.logBuffer.tail(tail.coerceIn(1, 500)))
+    }
+
+    // Config, definitions, logs and device info in one zip, scrubbed of secrets (docs/diagnostics.md).
+    get("/diagnostics.zip") {
+        val disposition = ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, "sekund-diagnostics.zip")
+        call.response.header(HttpHeaders.ContentDisposition, disposition.toString())
+        call.respondBytes(api.graph.diagnostics.zip(), ContentType.Application.Zip)
     }
 
     // The old Tauri app's config.json, imported as a whole (the current config is backed up first).

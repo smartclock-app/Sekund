@@ -1,5 +1,6 @@
 package uk.dnpk.sekund.runtime.platform
 
+import kotlinx.io.files.Path
 import uk.dnpk.sekund.protocol.plugin.Capability
 import uk.dnpk.sekund.runtime.updates.UpdateInstaller
 
@@ -20,6 +21,8 @@ import uk.dnpk.sekund.runtime.updates.UpdateInstaller
  * @property updateInstaller installs verified app updates.
  * @property openBrowser opens a web browser (a long-press menu button).
  * @property openSystemSettings opens the system's settings app (a long-press menu button).
+ * @property revealFile shows a file in the system's file manager (after exporting diagnostics). Desktop only:
+ *   Android's files are reached with `adb pull` instead.
  */
 class PlatformServices(
     val display: DisplayControl? = null,
@@ -29,6 +32,7 @@ class PlatformServices(
     val updateInstaller: UpdateInstaller? = null,
     val openBrowser: (() -> Unit)? = null,
     val openSystemSettings: (() -> Unit)? = null,
+    val revealFile: ((Path) -> Unit)? = null,
 ) {
     /** What the companion is told this device can do (see `GET /v1/device`). */
     fun capabilities(): List<Capability> {

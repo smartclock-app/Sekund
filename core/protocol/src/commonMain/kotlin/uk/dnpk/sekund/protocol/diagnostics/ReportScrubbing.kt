@@ -11,6 +11,8 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * - **Query strings**: API keys and tokens often travel in them (`?key=...`, `?access_token=...`), and
  *   they turn up in error messages, e.g. "Client request(GET https://host/path?key=abc) invalid".
+ * - **The file excerpt in JSON errors**: kotlinx.serialization ends its error messages with
+ *   `JSON input: <part of the file>`, which can be a definition's client secret or an API key.
  * - **The `Authorization` and `Cookie` headers** (and `Set-Cookie`), which carry sign-ins.
  * - **Secret-looking JSON values** in files that leave the device (the diagnostics zip): any text or
  *   number whose key mentions a secret, password, token or API key, e.g. a fixed OAuth client's `secret`.
@@ -25,10 +27,19 @@ object ReportScrubbing {
     // Keys whose values are removed by scrubJson: "secret", "clientSecret", "password", "accessToken", "apiKey", "api_key"...
     private val secretKey = Regex("secret|password|passwd|token|api_?key", RegexOption.IGNORE_CASE)
 
+    // kotlinx.serialization's "JSON input: ..." excerpt, which runs to the end of the message.
+    private val jsonInput = Regex("""JSON input: [\s\S]*""")
+
     private val secretHeaders = setOf("authorization", "proxy-authorization", "cookie", "set-cookie")
 
-    /** [text] with the query string of every URL in it replaced by [REMOVED]. */
-    fun scrubText(text: String): String = urlWithQuery.replace(text) { match -> "${match.groupValues[1]}?$REMOVED" }
+    /**
+     * [text] with the query string of every URL in it, and any `JSON input: ...` excerpt (to the end of
+     * the text), replaced by [REMOVED]. Scrub one message at a time: the excerpt runs to the end.
+     */
+    fun scrubText(text: String): String {
+        val withoutExcerpt = jsonInput.replace(text, "JSON input: $REMOVED")
+        return urlWithQuery.replace(withoutExcerpt) { match -> "${match.groupValues[1]}?$REMOVED" }
+    }
 
     /** True for headers whose value must never be sent: `Authorization`, `Cookie`... (any case). */
     fun isSecretHeader(name: String): Boolean = name.lowercase() in secretHeaders

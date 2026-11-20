@@ -40,6 +40,15 @@ class ReportScrubbingTest {
     }
 
     @Test
+    fun `the file excerpt in JSON errors is removed`() {
+        val text = "mine.auth.json: Unexpected JSON token at offset 86\nJSON input: { \"client\": {\n \"secret\": \"s3cret\" } }"
+        assertEquals(
+            "mine.auth.json: Unexpected JSON token at offset 86\nJSON input: [removed]",
+            ReportScrubbing.scrubText(text),
+        )
+    }
+
+    @Test
     fun `secret-looking values are removed from JSON and the rest is kept`() {
         val json = SekundJson.parseToJsonElement(
             """{ "id": "google", "methods": [ { "client": { "id": "abc", "secret": "s3cret" } } ],

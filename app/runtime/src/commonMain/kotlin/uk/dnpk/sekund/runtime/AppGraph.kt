@@ -48,6 +48,7 @@ import uk.dnpk.sekund.runtime.logging.SentryLogWriter
 import uk.dnpk.sekund.runtime.diagnostics.ErrorReporting
 import uk.dnpk.sekund.protocol.API_VERSION
 import uk.dnpk.sekund.runtime.declarative.DeclarativeWidgets
+import uk.dnpk.sekund.runtime.diagnostics.DiagnosticsExporter
 import uk.dnpk.sekund.runtime.instances.InstanceManager
 import uk.dnpk.sekund.runtime.instances.SharedServices
 import uk.dnpk.sekund.runtime.plugins.PluginRegistry
@@ -250,6 +251,9 @@ class AppGraph(
 
     /** The device API's logic: pairing, catalog, config edits, accounts... (served by [startApi]). */
     val api: DeviceApi = DeviceApi(this, withPlatformCapabilities(platform))
+
+    /** The diagnostics zip (Settings → About, `GET /v1/diagnostics.zip`): config, definitions, logs, device info; never secrets. */
+    val diagnostics: DiagnosticsExporter = DiagnosticsExporter(paths, deviceInfo = { api.deviceInfo() })
 
     /** The link to the optional Sekund server, set up in config.json's `server.url` (off without one). */
     val relay: RelayClient = RelayClient(
