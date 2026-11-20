@@ -57,7 +57,7 @@ private fun LocationEditor(
     }
 
     SettingsGroup(title = "Layout: ${locationName(location)}") {
-        if (placed.isEmpty()) SettingsRow(title = "Nothing here yet.")
+        if (placed.isEmpty()) SettingsRow(title = "Nothing here yet.", focusable = false)
 
         for ((index, instanceId) in placed.withIndex()) {
             if (index > 0) RowDivider()

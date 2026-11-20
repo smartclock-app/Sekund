@@ -272,15 +272,24 @@ private const val FOCUS_ATTEMPTS = 10
  * if none can yet: right after a screen appears (or the window opens) focus requests can be
  * refused until everything is laid out and the window itself has focus.
  *
+ * @param direction which child gets focus when a requester is on a group (e.g. a `focusGroup()`
+ *   column). The default, [FocusDirection.Enter], looks rightwards from the group's top-left corner,
+ *   which can pick a full-width row before an indented control above it; [FocusDirection.Down]
+ *   picks the top-most child.
  * @return true if one of them got focus.
  */
-suspend fun requestFocusWhenReady(requesters: List<FocusRequester>): Boolean {
+suspend fun requestFocusWhenReady(
+    requesters: List<FocusRequester>,
+    direction: FocusDirection = FocusDirection.Enter,
+): Boolean {
     repeat(FOCUS_ATTEMPTS) {
-        for (requester in requesters) {
-            if (requestFocusSafely(requester)) return true
-        }
-        // Wait for the next frame (≈ requestAnimationFrame) and try again.
+        // Wait for the next frame (≈ requestAnimationFrame) first. Things composed during layout
+        // (inside BoxWithConstraints, say) aren't attached before then, and asking a requester that
+        // isn't attached yet logs a "FocusRequester is not initialized" warning.
         withFrameNanos { }
+        for (requester in requesters) {
+            if (requestFocusSafely(requester, direction)) return true
+        }
     }
     return false
 }
@@ -291,9 +300,9 @@ suspend fun requestFocusWhenReady(requesters: List<FocusRequester>): Boolean {
  *
  * @return true if something got focus.
  */
-private fun requestFocusSafely(requester: FocusRequester): Boolean {
+private fun requestFocusSafely(requester: FocusRequester, direction: FocusDirection): Boolean {
     return try {
-        requester.requestFocus()
+        requester.requestFocus(direction)
     } catch (notAttached: IllegalStateException) {
         false
     }

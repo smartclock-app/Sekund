@@ -81,6 +81,81 @@ class SettingsKeyboardTest {
         onNode(hasSetTextAction()).performKeyInput { pressKey(Key.DirectionDown) }
         onNodeWithText("Config folder").assertIsFocused()
     }
+
+    @Test
+    fun focusStartsOnChipsAboveAWideRowAndSkipsNoteRows() = runComposeUiTest {
+        val back = DirectNavigationEventInput()
+        setContent {
+            TestScaffold(back) {
+                SettingsPageScaffold(title = "Settings", onBack = {}) {
+                    SettingsGroup(title = "General") {
+                        // Like Settings → General: indented chips above a full-width switch row.
+                        ChipsRow(title = "Orientation", options = listOf(PickOption("p", "Portrait"), PickOption("l", "Landscape")), selected = "p", onPick = {})
+                        RowDivider()
+                        SettingsSwitchRow(title = "24-hour clock", checked = false) {}
+                        RowDivider()
+                        SettingsRow(title = "Nothing here yet.", focusable = false)
+                        RowDivider()
+                        SettingsRow(title = "Config folder")
+                    }
+                }
+            }
+        }
+
+        onNodeWithText("Portrait").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("24-hour clock").assertIsFocused()
+        // The note row is skipped.
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Config folder").assertIsFocused()
+    }
+
+    @Test
+    fun backFromASubPageFocusesTheRowYouCameFrom() = runComposeUiTest {
+        val back = DirectNavigationEventInput()
+        setContent {
+            var page by remember { mutableStateOf<String?>(null) }
+            TestScaffold(back) {
+                val current = page
+                SettingsPageScaffold(title = current ?: "Settings", onBack = { page = null }) {
+                    if (current == null) {
+                        SettingsGroup(title = null) {
+                            for (name in listOf("First", "Second", "Third")) {
+                                SettingsLinkRow(title = name, onClick = { page = name })
+                            }
+                        }
+                    } else {
+                        SettingsRow(title = "Inside $current")
+                    }
+                }
+            }
+        }
+
+        onNodeWithText("First").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Third").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithText("Inside Third").assertIsFocused()
+
+        back.backCompleted()
+        waitForIdle()
+        onNodeWithText("Third").assertIsFocused()
+    }
+}
+
+/** The theme and a Back input around [content]. */
+@Composable
+private fun TestScaffold(backInput: DirectNavigationEventInput, content: @Composable () -> Unit) {
+    val backOwner = rememberNavigationEventDispatcherOwner(parent = null)
+    DisposableEffect(backOwner) {
+        backOwner.navigationEventDispatcher.addInput(backInput)
+        onDispose { backOwner.navigationEventDispatcher.removeInput(backInput) }
+    }
+    CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides backOwner) {
+        SekundTheme { content() }
+    }
 }
 
 @Composable

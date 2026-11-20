@@ -78,9 +78,12 @@ fun Shell(
     // Also ask again when a touch screen starts getting D-pad/keyboard input: under touch, widget
     // cards can't take focus (Android rules), so focus would otherwise be stuck on the main panel.
     val usingKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    LaunchedEffect(showingShellOnly, usingKeys) {
+    LaunchedEffect(showingShellOnly, usingKeys, state.hasSidebar) {
         if (showingShellOnly) {
-            requestFocusWhenReady(listOf(sidebarFocus, mainFocus))
+            // Without a sidebar its requester isn't attached to anything, and asking it for focus
+            // only logs "FocusRequester is not initialized" warnings, so leave it out.
+            val targets = if (state.hasSidebar) listOf(sidebarFocus, mainFocus) else listOf(mainFocus)
+            requestFocusWhenReady(targets)
         }
     }
 

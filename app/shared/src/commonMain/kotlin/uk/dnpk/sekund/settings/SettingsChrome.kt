@@ -31,10 +31,15 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -79,6 +84,8 @@ private val MinRowHeight = 64.dp
  *
  * With a remote or keyboard: focus starts on the first control of the content (or on the back
  * arrow if there's none) and comes back there whenever [title] changes, i.e. on every new page.
+ * Coming back to a page from one of its [SettingsLinkRow]s (e.g. Back from a sub-page) focuses that
+ * row again instead, so you carry on where you were.
  * Focus can't leave the page, and Back / Esc does the same as the back arrow. The scrolling column
  * follows the focus, so a focused row is never off screen.
  *
@@ -92,14 +99,39 @@ internal fun SettingsPageScaffold(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val theme = Sekund.theme
     val pageFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
+    val linkRows = remember { LinkRowMemory() }
     LaunchedEffect(title) {
-        requestFocusWhenReady(listOf(contentFocus, pageFocus))
+        linkRows.currentPage = title
+        // Wait one frame, so the new page's link rows have registered themselves (this effect can
+        // start before theirs have run).
+        withFrameNanos { }
+        // The row we left this page from, if we're coming back to it.
+        val returnTo = linkRows.rowToReturnTo(title)
+        if (returnTo != null && requestFocusWhenReady(listOf(returnTo))) return@LaunchedEffect
+        // Down: the top-most control. (Plain "enter" looks rightwards from the top-left corner, so it
+        // can pick a full-width switch row below an indented row of chips, as on Settings → General.)
+        requestFocusWhenReady(listOf(contentFocus, pageFocus), direction = FocusDirection.Down)
     }
     SekundBackHandler(onBack = onBack)
 
+    CompositionLocalProvider(LocalLinkRowMemory provides linkRows) {
+        PageLayout(title = title, onBack = onBack, trailing = trailing, pageFocus = pageFocus, contentFocus = contentFocus, content = content)
+    }
+}
+
+/** What [SettingsPageScaffold] draws: the top bar, and the content in a scrolling, centred column. */
+@Composable
+private fun PageLayout(
+    title: String,
+    onBack: () -> Unit,
+    trailing: (@Composable () -> Unit)?,
+    pageFocus: FocusRequester,
+    contentFocus: FocusRequester,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val theme = Sekund.theme
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -126,6 +158,46 @@ internal fun SettingsPageScaffold(
         }
     }
 }
+
+/**
+ * Remembers which [SettingsLinkRow] was pressed last, and on which page, so that coming back to that
+ * page can focus the same row. One per [SettingsPageScaffold].
+ */
+internal class LinkRowMemory {
+    /** The title of the page on screen. */
+    var currentPage: String? = null
+
+    /** The page the last pressed link row was on, and that row's title. */
+    private var pressedOn: String? = null
+    private var pressedRow: String? = null
+
+    /** The link rows on screen now, by title, each with the requester that focuses it. */
+    private val onScreen = mutableMapOf<String, FocusRequester>()
+
+    fun pressed(rowTitle: String) {
+        pressedOn = currentPage
+        pressedRow = rowTitle
+    }
+
+    fun register(rowTitle: String, requester: FocusRequester) {
+        onScreen[rowTitle] = requester
+    }
+
+    fun unregister(rowTitle: String, requester: FocusRequester) {
+        // Only if it's still ours: a new row with the same title may have registered meanwhile.
+        if (onScreen[rowTitle] === requester) onScreen.remove(rowTitle)
+    }
+
+    /** The row to focus when [page] appears, if a link row on it was the way we left it. */
+    fun rowToReturnTo(page: String): FocusRequester? {
+        if (pressedOn != page) return null
+        val row = pressedRow ?: return null
+        return onScreen[row]
+    }
+}
+
+/** The [LinkRowMemory] of the page being drawn; null outside a [SettingsPageScaffold]. */
+private val LocalLinkRowMemory = staticCompositionLocalOf<LinkRowMemory?> { null }
 
 /** A back arrow and the page title, in a line across the top of the screen. */
 @Composable
@@ -198,6 +270,8 @@ internal fun RowDivider() {
  * @param subtitleColor the colour of the second line, e.g. the warning colour for a problem.
  * @param onClick makes the whole row tappable. Rows without one can still take D-pad focus (with no
  *   action), so a remote can scroll down to read them.
+ * @param focusable false for a row that's just a note (e.g. "Nothing here yet."), so the D-pad skips it.
+ * @param modifier added in front of the row's own modifiers, e.g. a `focusRequester`.
  */
 @Composable
 internal fun SettingsRow(
@@ -206,13 +280,17 @@ internal fun SettingsRow(
     subtitleColor: Color? = null,
     leadingIcon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
+    focusable: Boolean = true,
+    modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val theme = Sekund.theme
-    var rowModifier = Modifier.fillMaxWidth().heightIn(min = MinRowHeight)
+    var rowModifier = modifier.fillMaxWidth().heightIn(min = MinRowHeight)
     if (onClick != null) {
         // No zoom: a full-width row would grow over its neighbours.
         rowModifier = rowModifier.sekundFocusable(onClick = onClick, shape = RowFocusShape, zoom = false)
+    } else if (!focusable) {
+        rowModifier = rowModifier.semantics(mergeDescendants = true) {}
     } else {
         rowModifier = rowModifier
             .sekundFocusRing(shape = RowFocusShape, zoom = false)
@@ -239,7 +317,10 @@ internal fun SettingsRow(
     }
 }
 
-/** A [SettingsRow] that opens another page, with a chevron on the right. */
+/**
+ * A [SettingsRow] that opens another page, with a chevron on the right. When you come back from that
+ * page, this row gets the focus again (see [LinkRowMemory]); [title] tells the rows of a page apart.
+ */
 @Composable
 internal fun SettingsLinkRow(
     title: String,
@@ -248,7 +329,26 @@ internal fun SettingsLinkRow(
     leadingIcon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
-    SettingsRow(title = title, subtitle = subtitle, subtitleColor = subtitleColor, leadingIcon = leadingIcon, onClick = onClick) {
+    val memory = LocalLinkRowMemory.current
+    val requester = remember { FocusRequester() }
+    if (memory != null) {
+        DisposableEffect(memory, title) {
+            memory.register(title, requester)
+            onDispose { memory.unregister(title, requester) }
+        }
+    }
+    val open = {
+        memory?.pressed(title)
+        onClick()
+    }
+    SettingsRow(
+        title = title,
+        subtitle = subtitle,
+        subtitleColor = subtitleColor,
+        leadingIcon = leadingIcon,
+        onClick = open,
+        modifier = Modifier.focusRequester(requester),
+    ) {
         Icon(SekundIcons.ChevronRight, contentDescription = null, tint = Sekund.theme.colors.onCardMuted)
     }
 }
