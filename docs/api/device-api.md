@@ -59,6 +59,10 @@ Only someone who can see the screen can pair.
 2. The person types the PIN into the companion.
 3. `POST /v1/pair/confirm` with `{"pairingId", "pin": "499852"}` → `{"token", "clientId", "deviceId"}`.
 
+A companion that opens `sekund://pair?client=<name>&id=<pairing id>` on the device itself skips step 1:
+it picks the pairing id (16–64 random letters, digits, `-`, `_`) and confirms with it. See
+[deep-links.md](../deep-links.md#pairing-links).
+
 Store the token securely: it's shown only once (the device keeps only its SHA-256 hash). A pairing lasts
 5 minutes and allows 5 wrong PINs; at most 3 can be waiting at once.
 
@@ -281,7 +285,8 @@ provider's extra fields (e.g. `instance_url`). `reconnect` updates an existing a
 
 ## Actions
 
-`GET /v1/actions` → `[{name, description}]`. `POST /v1/actions/{name}` → `{name, ok, message?}`.
+`GET /v1/actions` → `[{name, description}]`. `POST /v1/actions/{name}` → `{name, ok, message?}`. The body
+is optional: send a JSON object only to actions that take arguments.
 
 | Name | Does |
 |---|---|
@@ -291,8 +296,15 @@ provider's extra fields (e.g. `instance_url`). `reconnect` updates an existing a
 | `update.install` | Download and install the new version, if there is one (fails if there's none) |
 | `display.on` / `display.off` | Turn the screen on or off. Only listed with the `DisplayControl` capability. On Android, `display.off` fails with a message until display control is enabled on the device (long-press menu → *Enable display control*). On desktop and the Raspberry Pi it needs a `display.json` (see [desktop.md](../desktop.md#turning-the-screen-on-and-off)), and fails with the command's output if the command fails |
 | `kiosk.enter` / `kiosk.exit` | Lock the device to Sekund, or unlock it until the app restarts. Only listed with the `Kiosk` capability (Android device owner; on desktop, the full-screen kiosk window) |
+| `definitions.installFromUrl` | Body `{"url": "https://…"}`: install a widget, photo source or sign-in provider from that address, **once someone allows it on the device's screen** (see [deep-links.md](../deep-links.md)). Answers at once with `ok: true` and "Waiting for someone to allow it…"; the outcome follows as a second `{name, ok, message}` on the events stream (denied, nobody answered within 2 minutes, a download or definition problem, or installed). 400 without a `url` |
 | `<instanceId>.refresh` | Fetch fresh data for one instance now |
 | `<instanceId>.<name>` | An action the instance's plugin offers, e.g. `photos.skip` (listed by `GET /v1/actions`) |
+
+## Links
+
+`POST /v1/links` with `{"url": "sekund://…"}` opens a [`sekund://` link](../deep-links.md) as if the
+device's own system had: 202 when it's readable (what happens next is up to the person at the screen),
+400 when it isn't. The desktop app uses this to pass a link on to its running copy.
 
 ## Logs
 
@@ -367,4 +379,3 @@ is out of scope here.
 ## Not yet available
 
 - Scoped (limited) tokens: every paired client can do everything.
-- `sekund://` deep links on the device.

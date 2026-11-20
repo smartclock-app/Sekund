@@ -5,6 +5,7 @@
 - [Desktop and Raspberry Pi](desktop.md): packages, kiosk with cage, screen on/off commands.
 - [Editing config.json](config.md): live changes, mistakes, autocomplete with `config.schema.json`.
 - [Updates](updates.md): how devices update themselves.
+- [Links](deep-links.md): `sekund://import` and `sekund://pair`, always confirmed on screen.
 - [Diagnostics](diagnostics.md): error reports (what is sent to Sentry, how to turn it off) and the diagnostics zip.
 - [The Sekund server](server.md) (optional): remote access, webhooks, server-managed sign-ins.
 
