@@ -9,7 +9,8 @@ the calendar widget can show.
 | `GoogleCalendarSettings.kt` | Account, which calendars (by name; empty = all), events per calendar, show repeats once. |
 | `GoogleCalendarApi.kt` | The few Calendar API v3 calls used, with typed answers. |
 | `GoogleEventMapper.kt` | Pure conversion to `CalendarEvent`: time zones, all-day events, colours, repeats. |
-| `GoogleCalendarSource.kt` | Polls every 5 minutes, fetching all calendars in parallel. |
+| `GoogleCalendarSource.kt` | Polls every 5 minutes, syncing all calendars in parallel. |
+| `GoogleCalendarSync.kt` | Incremental sync: per calendar, a sync token and the events, kept in instance storage. |
 | `GoogleCalendarPush.kt` | With a Sekund server that relays webhooks: Google watch channels on `context.webhooks`, renewed an hour before they expire (at most a week); a change notification refreshes straight away. |
 
 ## Signing in
@@ -27,5 +28,19 @@ Calendar to that list, add an `oauth2.deviceCode` method first in the definition
 The definition sends `include_granted_scopes=true`, so when a reconnect asks for more scopes (a new Google
 plugin that needs more than `calendar.readonly`) Google keeps the ones already granted.
 
-Push refreshes the whole source rather than syncing incrementally with `syncToken`: simpler, and a refresh is a
-handful of requests. Without a server (or if a notification is lost) polling carries on as before.
+## Incremental sync
+
+Every refresh (polled, pushed, or asked for) syncs incrementally with Google's
+[sync tokens](https://developers.google.com/workspace/calendar/api/guides/sync):
+
+- A calendar's first sync is a full one: every event in the next 365 days, repeats expanded
+  (`singleEvents=true`). Its events and `nextSyncToken` are saved in the instance's storage (key `sync`), so a
+  restart carries on incrementally.
+- Later syncs pass the token and get only what changed, which is merged in; `status: cancelled` removes an event
+  (and, for a repeating event, its occurrences).
+- `410 Gone` means the token has expired: it's dropped and the calendar synced in full.
+- Once a day a calendar is synced in full anyway, so the 365-day window moves on.
+- A sync token can't be combined with a time range or `orderBy`, so sorting, dropping ended events and the
+  "events per calendar" limit happen on the device.
+
+Without a server (or if a notification is lost) polling carries on as before.
