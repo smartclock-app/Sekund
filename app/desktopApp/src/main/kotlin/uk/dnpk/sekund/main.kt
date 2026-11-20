@@ -13,6 +13,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.launch
 import kotlinx.io.files.Path
 import org.jetbrains.skia.Image
 import uk.dnpk.sekund.plugins.declarativebuiltins.BuiltInDefinitions
@@ -23,9 +24,12 @@ import uk.dnpk.sekund.runtime.auth.secrets.DesktopSecretCipher
 import uk.dnpk.sekund.runtime.desktop.CommandDisplayControl
 import uk.dnpk.sekund.runtime.desktop.DesktopKiosk
 import uk.dnpk.sekund.runtime.desktop.DesktopShortcuts
+import uk.dnpk.sekund.runtime.desktop.LinkHandoff
 import uk.dnpk.sekund.runtime.discovery.JmDnsAdvertiser
+import uk.dnpk.sekund.runtime.links.DeepLinks
 import uk.dnpk.sekund.runtime.platform.PlatformServices
 import uk.dnpk.sekund.runtime.updates.DesktopUpdateInstaller
+import uk.dnpk.sekund.shell.ConfirmationView
 
 /**
  * Desktop and Raspberry Pi entry point.
@@ -34,6 +38,8 @@ import uk.dnpk.sekund.runtime.updates.DesktopUpdateInstaller
  * - `--kiosk` starts in kiosk mode: the window fills the screen with no frame, above other windows.
  *   The long-press menu can leave it and enter it again. (`--fullscreen` is the old name and still works.)
  * - `--data-dir=<folder>` keeps all files in one folder (see DesktopPaths).
+ * - a `sekund://…` link (how Linux opens one): if Sekund is already running, the link goes to it and this
+ *   process quits; otherwise Sekund starts and opens it. See docs/deep-links.md.
  *
  * See docs/desktop.md for running it on a Raspberry Pi.
  */
@@ -42,6 +48,10 @@ fun main(args: Array<String>) {
     val shortcuts = DesktopShortcuts(kiosk)
 
     val paths = DesktopPaths.resolve(args)
+    val link = args.firstOrNull { argument -> DeepLinks.isSekundLink(argument) }
+    // Already running? Then that copy opens the link, and this one has nothing more to do.
+    if (link != null && LinkHandoff.forward(paths, link)) return
+
     val graph = AppGraph(
         paths = paths,
         plugins = BuiltInPlugins,
@@ -65,8 +75,18 @@ fun main(args: Array<String>) {
             // Shows an exported diagnostics zip in the file manager.
             revealFile = if (shortcuts.canRevealFiles()) shortcuts::revealFile else null,
         ),
+        confirmationView = { confirmation -> ConfirmationView(confirmation) },
     )
-    graph.start()
+    val started = graph.start()
+
+    // Links: from macOS's "open URI" events, from the command line, and from later copies of the app.
+    LinkHandoff.listenForSystemLinks { text -> graph.openLink(text) }
+    if (link != null) graph.openLink(link)
+    graph.scope.launch {
+        started.join()
+        val port = graph.localApi.start()
+        if (port != null) LinkHandoff.publish(paths, port, graph.api.localToken)
+    }
 
     application {
         SekundWindow(graph, kiosk)

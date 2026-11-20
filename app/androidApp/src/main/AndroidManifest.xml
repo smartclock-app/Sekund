@@ -59,6 +59,14 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- sekund://import?url=… and sekund://pair?client=…&id=… (docs/deep-links.md). Nothing is
+                 changed until someone allows it on screen. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sekund" />
+            </intent-filter>
         </activity>
 
         <receiver

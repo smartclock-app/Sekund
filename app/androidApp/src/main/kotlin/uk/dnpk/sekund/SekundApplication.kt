@@ -16,6 +16,7 @@ import uk.dnpk.sekund.runtime.api.PlatformInfo
 import uk.dnpk.sekund.runtime.auth.secrets.AndroidKeystoreCipher
 import uk.dnpk.sekund.runtime.discovery.NsdAdvertiser
 import uk.dnpk.sekund.runtime.platform.PlatformServices
+import uk.dnpk.sekund.shell.ConfirmationView
 
 /**
  * Created once when the app process starts, before any screen. It owns the [AppGraph], so the app
@@ -65,6 +66,7 @@ class SekundApplication : Application() {
             platform = PlatformInfo(name = "android", appVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"),
             advertiser = NsdAdvertiser(this),
             services = services,
+            confirmationView = { confirmation -> ConfirmationView(confirmation) },
         )
         graph.start()
     }

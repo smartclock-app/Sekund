@@ -1,5 +1,6 @@
 package uk.dnpk.sekund
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,6 +23,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             App(graph = graph)
         }
+        // Started by a sekund:// link (not when Android re-creates the screen, e.g. after rotating).
+        if (savedInstanceState == null) openLinkFrom(intent)
+    }
+
+    /** A sekund:// link opened while Sekund is already showing (singleTask: same screen, new intent). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLinkFrom(intent)
+    }
+
+    /** Hands a `sekund://` link to the app, which asks on screen before doing anything (docs/deep-links.md). */
+    private fun openLinkFrom(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val link = intent.dataString ?: return
+        app.graph.openLink(link)
     }
 
     override fun onResume() {

@@ -58,6 +58,22 @@ compose.desktop {
                 bundleID = "uk.dnpk.sekund"
                 dockName = "Sekund"
                 iconFile.set(project.file("icons/icon.icns"))
+                // Opens sekund:// links (docs/deep-links.md); they arrive as "open URI" events (LinkHandoff).
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>CFBundleURLTypes</key>
+                        <array>
+                            <dict>
+                                <key>CFBundleURLName</key>
+                                <string>uk.dnpk.sekund</string>
+                                <key>CFBundleURLSchemes</key>
+                                <array>
+                                    <string>sekund</string>
+                                </array>
+                            </dict>
+                        </array>
+                    """.trimIndent()
+                }
             }
             windows {
                 menu = true
@@ -66,6 +82,20 @@ compose.desktop {
                 upgradeUuid = "8b0c6d0e-3f4a-4f61-9a55-6c1e2d7b9f13"
                 iconFile.set(project.file("icons/icon.ico"))
             }
+        }
+    }
+}
+
+// The .deb also opens sekund:// links: jpackage can't be given our own .desktop file, so the finished
+// package is edited (scripts/add-deb-url-handler.sh). Only on Linux, where .debs are built.
+tasks.matching { task -> task.name == "packageDeb" || task.name == "packageReleaseDeb" }.configureEach {
+    val script = rootProject.file("scripts/add-deb-url-handler.sh")
+    val debFolder = layout.buildDirectory.dir(if (name == "packageDeb") "compose/binaries/main/deb" else "compose/binaries/main-release/deb")
+    doLast {
+        val debs = debFolder.get().asFile.listFiles { file -> file.name.endsWith(".deb") }.orEmpty()
+        for (deb in debs) {
+            val process = ProcessBuilder(script.absolutePath, deb.absolutePath).inheritIO().start()
+            check(process.waitFor() == 0) { "${script.name} failed for ${deb.name}" }
         }
     }
 }
