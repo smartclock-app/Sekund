@@ -82,8 +82,8 @@ object AuthDefinitionParser {
 
     private fun checkMethod(path: String, method: AuthMethodDefinition, known: Set<String>, issues: MutableList<DefinitionIssue>) {
         when (method) {
-            is AuthMethodDefinition.ApiKey -> Unit
-            is AuthMethodDefinition.Bearer -> Unit
+            is AuthMethodDefinition.ApiKey -> method.inject?.let { checkTemplate("$path.inject.format", it.format, known, issues) }
+            is AuthMethodDefinition.Bearer -> method.inject?.let { checkTemplate("$path.inject.format", it.format, known, issues) }
             is AuthMethodDefinition.Custom -> {
                 if (method.handler.isBlank()) issues.add(DefinitionIssue("$path.handler", "Must name a handler"))
             }

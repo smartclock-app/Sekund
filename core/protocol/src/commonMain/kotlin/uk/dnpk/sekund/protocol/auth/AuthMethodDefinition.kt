@@ -25,23 +25,29 @@ sealed class AuthMethodDefinition {
      * A key the user pastes in. Used as `{api_key}` in [AuthProviderDefinition.inject].
      *
      * @property label what to call the key in the UI, e.g. "API key".
+     * @property inject how this method's credential goes on requests, if not the provider's [AuthProviderDefinition.inject].
      */
     @Serializable
     @SerialName("apiKey")
     data class ApiKey(
         val label: String = "API key",
         val help: String? = null,
+        val inject: CredentialInjection? = null,
     ) : AuthMethodDefinition()
 
     /**
      * A long-lived access token the user pastes in (e.g. a Home Assistant "long-lived access token").
      * Used as `{access_token}`, so it works with the default `Authorization: Bearer {access_token}`.
+     *
+     * @property inject how this method's credential goes on requests, if not the provider's
+     *   [AuthProviderDefinition.inject] (e.g. Immich: API keys go in `x-api-key`, login tokens as `Bearer`).
      */
     @Serializable
     @SerialName("bearer")
     data class Bearer(
         val label: String = "Access token",
         val help: String? = null,
+        val inject: CredentialInjection? = null,
     ) : AuthMethodDefinition()
 
     /**

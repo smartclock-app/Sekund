@@ -208,7 +208,8 @@ object LegacyImporter {
             val widget = LegacyJson.obj(widgets, "photos") ?: return
             val server = LegacyJson.text(widget, "immichUrl")
             val fields = if (server == null) emptyMap() else mapOf("instance_url" to server)
-            val account = account("immich", "apiKey", "Immich (imported)", fields, Credential(apiKey = LegacyJson.text(widget, "immichAccessToken")))
+            // The old app sent this token as "Authorization: Bearer", so it's a login token, not an API key.
+            val account = account("immich", "bearer", "Immich (imported)", fields, Credential(accessToken = LegacyJson.text(widget, "immichAccessToken")))
             if ("photos" !in inUse) return
 
             // The old interval was a count of 30-second ticks.
@@ -302,8 +303,14 @@ object LegacyImporter {
             val widget = LegacyJson.obj(widgets, "alexa") ?: return
             // The old app only ever used amazon.co.uk.
             val fields = mapOf("domain" to "amazon.co.uk")
-            // The old app kept Amazon's refresh token as "token"; its cookies are made again from it.
-            val account = account("amazon", "custom", "Amazon (imported)", fields, Credential(refreshToken = LegacyJson.text(widget, "token")))
+            // The old app kept Amazon's refresh token as "token" (new cookies are made from it when needed),
+            // and the signed-in cookies per user in "cookies". The cookies are carried over as the session,
+            // so Alexa works straight away even without a refresh token.
+            val credential = Credential(refreshToken = LegacyJson.text(widget, "token"), extra = alexaSession(widget))
+            val account = account("amazon", "custom", "Amazon (imported)", fields, credential)
+            if (credential.refreshToken == null && credential.extra.isNotEmpty()) {
+                notes.add("Alexa uses the old app's Amazon sign-in; when Amazon stops accepting it, reconnect the Amazon account with a refresh token")
+            }
             if ("alexa" !in inUse) return
             val features = LegacyJson.obj(widget, "features")
             instances.add(
@@ -320,6 +327,27 @@ object LegacyImporter {
                     ),
                 ),
             )
+        }
+
+        /**
+         * The old app's Amazon cookies as a session for the "amazon-cookie" handler: the `cookie` header value
+         * and its `csrf` token. Uses the cookies of the old `userId`, else the first user's. Empty if there are
+         * none, or they have no CSRF token (Alexa refuses requests without one).
+         */
+        private fun alexaSession(widget: JsonObject): Map<String, String> {
+            val cookies = LegacyJson.obj(widget, "cookies") ?: return emptyMap()
+            val userId = LegacyJson.text(widget, "userId")
+            val cookie = (if (userId == null) null else LegacyJson.text(cookies, userId))
+                ?: cookies.keys.firstNotNullOfOrNull { key -> LegacyJson.text(cookies, key) }
+                ?: return emptyMap()
+            // "a=1; csrf=123; b=2" -> "123"
+            val csrf = cookie.split(';')
+                .map { part -> part.trim() }
+                .firstOrNull { part -> part.startsWith("csrf=") }
+                ?.removePrefix("csrf=")
+                ?.ifEmpty { null }
+                ?: return emptyMap()
+            return mapOf("cookie" to cookie, "csrf" to csrf)
         }
 
         /** Updates are part of the app now, not a widget: the old widget's interval becomes a setting. */
@@ -339,7 +367,8 @@ object LegacyImporter {
          * rather than duplicates.
          */
         private fun account(provider: String, methodType: String, label: String, fields: Map<String, String>, credential: Credential): String? {
-            val hasSecret = credential.apiKey != null || credential.accessToken != null || credential.refreshToken != null
+            val hasSecret = credential.apiKey != null || credential.accessToken != null || credential.refreshToken != null ||
+                credential.extra.isNotEmpty()
             if (!hasSecret) return null
             val id = "acc_legacy_" + provider.replace('-', '_')
             accounts.add(ImportedAccount(id, provider, methodType, label, fields, credential))

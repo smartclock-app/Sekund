@@ -46,6 +46,6 @@ object SignedInClient {
             handler.sign(request, details.account.fields, registry.sessionOf(credential))
             return
         }
-        CredentialInjector.apply(request, details.definition, AccountTemplates(details.definition, details.account.fields, credential))
+        CredentialInjector.apply(request, details.definition, details.account.methodIndex, AccountTemplates(details.definition, details.account.fields, credential))
     }
 }

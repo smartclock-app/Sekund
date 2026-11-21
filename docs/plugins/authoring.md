@@ -294,6 +294,17 @@ Unknown placeholders are rejected when the file loads. Trailing `/` is removed f
 - `{"type": "header", "name": "...", "format": "..."}`
 - `{"type": "query", "name": "appid", "format": "{api_key}"}`
 
+An `apiKey` or `bearer` method can have its own `inject`, for services that take two kinds of credential in
+different places. Immich takes API keys as `x-api-key` and login tokens as `Authorization: Bearer`:
+
+```jsonc
+"methods": [
+  { "type": "apiKey" },
+  { "type": "bearer", "label": "Login token", "inject": { "type": "header", "name": "Authorization", "format": "Bearer {access_token}" } }
+],
+"inject": { "type": "header", "name": "x-api-key", "format": "{api_key}" }
+```
+
 **`accountInfo.label`** is a simple path: `$.email`, `$.user.username`.
 
 **`connectionToken`** (default `false`): lets plugins read the token with `context.auth.connectionToken` for a
@@ -303,8 +314,8 @@ connection that carries it inside (Home Assistant's WebSocket). Leave it off unl
 
 | `type` | Fields | Notes |
 |---|---|---|
-| `apiKey` | `label`, `help` | Pasted key, available as `{api_key}`. |
-| `bearer` | `label`, `help` | Pasted long-lived token, stored as `{access_token}`. |
+| `apiKey` | `label`, `help`, `inject` | Pasted key, available as `{api_key}`. |
+| `bearer` | `label`, `help`, `inject` | Pasted long-lived token, stored as `{access_token}`. |
 | `oauth2.deviceCode` | `deviceCodeUrl`, `tokenUrl`, `revokeUrl`, `scopes`, `scopeSeparator`, `client`, `clientAuth`, `bodyEncoding`, `refresh`, `pollStatusMap`, `deviceCodeParam` | RFC 8628. **Preferred** (see below). |
 | `oauth2.authorizationCode` | `authorizeUrl`, `tokenUrl`, `revokeUrl`, `scopes`, `scopeSeparator`, `pkce` (default true), `extraAuthorizeParams`, `client`, `clientAuth`, `bodyEncoding`, `refresh`, `companion` | Needs a browser: done through the companion app. |
 | `custom` | `handler`, optional `label`, `help` | Kotlin code a plugin registers (e.g. Amazon for Alexa). See below. |

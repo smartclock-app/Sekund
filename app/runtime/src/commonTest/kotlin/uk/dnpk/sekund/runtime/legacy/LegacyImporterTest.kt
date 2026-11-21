@@ -41,6 +41,22 @@ class LegacyImporterTest {
     }
 
     @Test
+    fun alexaCookiesBecomeTheAmazonSession() {
+        val withCookies = LEGACY_CONFIG.replace(
+            "\"userId\": \"\", \"token\": \"\",\n               \"cookies\": {}",
+            "\"userId\": \"me\", \"token\": \"\",\n               \"cookies\": { \"other\": \"x=1\", \"me\": \"session-id=1; at-acbuk=2; csrf=789\" }",
+        )
+        assertTrue(withCookies != LEGACY_CONFIG, "the sample's alexa entry changed; update this test")
+        val plan = LegacyImporter.plan(SekundJson.parseToJsonElement(withCookies) as JsonObject)
+
+        val amazon = plan.accounts.first { account -> account.provider == "amazon" }
+        assertEquals("custom", amazon.methodType)
+        assertEquals(null, amazon.credential.refreshToken)
+        assertEquals(mapOf("cookie" to "session-id=1; at-acbuk=2; csrf=789", "csrf" to "789"), amazon.credential.extra)
+        assertTrue(plan.notes.any { note -> "Alexa" in note })
+    }
+
+    @Test
     fun secretsBecomeAccountsAndConfigOnlyHoldsTheirIds() {
         assertEquals(
             listOf("acc_legacy_openweather", "acc_legacy_google", "acc_legacy_trakt", "acc_legacy_immich"),
@@ -49,7 +65,11 @@ class LegacyImporterTest {
         val google = plan.accounts.first { account -> account.provider == "google" }
         assertEquals("g-refresh", google.credential.refreshToken)
         assertEquals("g-client", google.credential.clientId)
-        assertEquals("http://immich.local:2283", plan.accounts.first { account -> account.provider == "immich" }.fields["instance_url"])
+        val immichAccount = plan.accounts.first { account -> account.provider == "immich" }
+        assertEquals("http://immich.local:2283", immichAccount.fields["instance_url"])
+        // The old app sent its Immich token as "Bearer", so it's imported as a login token, not an API key.
+        assertEquals("bearer", immichAccount.methodType)
+        assertEquals("im-key", immichAccount.credential.accessToken)
         val immich = plan.config.instances.first { instance -> instance.id == "immich" }
         assertEquals(JsonPrimitive("http://immich.local:2283"), immich.settings["serverUrl"])
 

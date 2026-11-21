@@ -1,4 +1,5 @@
-// Immich (self-hosted photos): an API key created under Account Settings > API Keys.
+// Immich (self-hosted photos): an API key created under Account Settings > API Keys, or a login
+// (session) token, which is what the old Sekund app used and is sent as "Authorization: Bearer".
 {
   "id": "immich",
   "name": "Immich",
@@ -7,7 +8,13 @@
     { "key": "instance_url", "label": "Server address", "placeholder": "http://immich.local:2283" }
   ],
   "methods": [
-    { "type": "apiKey", "help": "Create one in Immich under Account Settings > API Keys." }
+    { "type": "apiKey", "help": "Create one in Immich under Account Settings > API Keys." },
+    {
+      "type": "bearer",
+      "label": "Login token",
+      "help": "An Immich session token, as the old Sekund app used. An API key is better: it doesn't end when you sign out.",
+      "inject": { "type": "header", "name": "Authorization", "format": "Bearer {access_token}" }
+    }
   ],
   "inject": { "type": "header", "name": "x-api-key", "format": "{api_key}" },
   "accountInfo": { "url": "{instance_url}/api/users/me", "label": "$.email" },

@@ -228,7 +228,7 @@ class AuthRegistry(
         grantedScopes: List<String>? = null,
     ): ConnectedAccount {
         val cleanFields = AccountTemplates.cleanFields(fields)
-        val label = fetchLabel(definition, cleanFields, credential) ?: defaultLabel(definition, cleanFields)
+        val label = fetchLabel(definition, methodIndex, cleanFields, credential) ?: defaultLabel(definition, cleanFields)
         val existing = if (reconnect == null) null else account(reconnect)
         val account = ConnectedAccount(
             id = existing?.id ?: newAccountId(),
@@ -277,6 +277,8 @@ class AuthRegistry(
         accountsLock.withLock {
             saveAccounts(currentAccounts.value.filter { other -> other.id != id } + account)
         }
+        // A replaced account may have been waiting to be reconnected; the new credential is a fresh start.
+        alerts.clear(alertOwner(id))
         log.i { "Imported $provider account $id" }
         return account
     }
@@ -586,12 +588,12 @@ class AuthRegistry(
         provider(id) ?: throw IllegalArgumentException("No auth provider called '$id'")
 
     /** Asks the service who signed in (e.g. their email) to label the account. Optional, so failures are ignored. */
-    private suspend fun fetchLabel(definition: AuthProviderDefinition, fields: Map<String, String>, credential: Credential): String? {
+    private suspend fun fetchLabel(definition: AuthProviderDefinition, methodIndex: Int, fields: Map<String, String>, credential: Credential): String? {
         val info = definition.accountInfo ?: return null
         val templates = AccountTemplates(definition, fields, credential)
         try {
             val response = baseHttp.get(templates.fill(info.url)) {
-                CredentialInjector.apply(this, definition, templates)
+                CredentialInjector.apply(this, definition, methodIndex, templates)
             }
             if (response.status.value !in 200..299) return null
             val json = SekundJson.decodeFromString(JsonElement.serializer(), response.bodyAsText())

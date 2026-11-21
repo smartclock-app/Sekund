@@ -29,7 +29,8 @@ import kotlinx.serialization.Serializable
  * @property id unique, lowercase letters, digits and dashes. Plugins refer to providers by this id.
  * @property methods the ways to sign in, **most preferred first**. Prefer `oauth2.deviceCode` where the
  *   service supports it: a wall display has no good keyboard, and a code + phone is much easier.
- * @property inject how a credential is attached to each request.
+ * @property inject how a credential is attached to each request. An `apiKey` or `bearer` method can
+ *   have its own `inject` instead ([injectionFor]).
  * @property extraHeaders sent with every signed-in request, e.g. Trakt's `trakt-api-key: {client_id}`.
  * @property accountInfo optional: how to find a readable label (an email address...) for a new account.
  * @property baseUrls credentials are only ever sent to URLs starting with one of these. A plugin asking
@@ -51,7 +52,17 @@ data class AuthProviderDefinition(
     val baseUrls: List<String>,
     val fields: List<AccountField> = emptyList(),
     val connectionToken: Boolean = false,
-)
+) {
+    /** How an account signed in with method number [methodIndex] attaches its credential. */
+    fun injectionFor(methodIndex: Int): CredentialInjection {
+        val own = when (val method = methods.getOrNull(methodIndex)) {
+            is AuthMethodDefinition.ApiKey -> method.inject
+            is AuthMethodDefinition.Bearer -> method.inject
+            else -> null
+        }
+        return own ?: inject
+    }
+}
 
 /**
  * Something to ask for when connecting an account, besides the credential itself.

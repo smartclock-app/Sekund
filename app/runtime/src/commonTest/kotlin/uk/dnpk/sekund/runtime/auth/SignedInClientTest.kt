@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SignedInClientTest {
@@ -51,6 +52,33 @@ class SignedInClientTest {
         assertEquals("https://api.weather.test/now?q=London&appid=key-1 x-api-key=null", seen[0])
         assertEquals("http://photos.local:2283/api/assets x-api-key=key-2", seen[1])
         assertEquals("Photos (photos.local:2283)", photos.label)
+    }
+
+    @Test
+    fun `a method with its own inject overrides the provider's`() = runTest {
+        val seen = mutableListOf<String>()
+        val rig = AuthTestRig(backgroundScope) { request ->
+            seen.add("x-api-key=" + request.headers["x-api-key"] + " auth=" + request.headers["Authorization"])
+            respond("ok")
+        }
+        // Like Immich: API keys in x-api-key, login tokens as Bearer.
+        rig.addProvider(
+            """{"id": "photos", "name": "Photos", "fields": [{"key": "instance_url", "label": "Server"}],
+                "methods": [{"type": "apiKey"},
+                            {"type": "bearer", "inject": {"type": "header", "name": "Authorization", "format": "Bearer {access_token}"}}],
+                "inject": {"type": "header", "name": "x-api-key", "format": "{api_key}"},
+                "baseUrls": ["{instance_url}/"]}""",
+        )
+        val fields = mapOf("instance_url" to "http://photos.local:2283")
+        val byKey = rig.registry.connectWithKey("photos", 0, fields, "key-1")
+        val byToken = rig.registry.connectWithKey("photos", 1, fields, "token-1")
+
+        val access = PluginAuthAccess(rig.registry, "test", setOf("photos"))
+        access.client(AccountRef("photos", byKey.id)).get("http://photos.local:2283/api/assets")
+        access.client(AccountRef("photos", byToken.id)).get("http://photos.local:2283/api/assets")
+
+        assertEquals("x-api-key=key-1 auth=null", seen[0])
+        assertEquals("x-api-key=null auth=Bearer token-1", seen[1])
     }
 
     @Test
@@ -159,6 +187,22 @@ class SignedInClientTest {
         assertNotNull(rig.alerts.alerts.value[AuthRegistry.alertOwner(account.id)])
         // ...and later requests fail straight away instead of hammering the service.
         assertFailsWith<AccountUnavailableException> { access.client(ref).get("https://api.example.com/a") }
+    }
+
+    @Test
+    fun `importing over an account that needed reconnecting clears its alert`() = runTest {
+        val rig = AuthTestRig(backgroundScope) { respond("expired", HttpStatusCode.Unauthorized) }
+        rig.addProvider(EXAMPLE_OAUTH)
+        rig.registry.importAccount("acc_legacy_example", "example", 0, "Example", emptyMap(), Credential(accessToken = "old"))
+        val ref = AccountRef("example", "acc_legacy_example")
+        PluginAuthAccess(rig.registry, "test", setOf("example")).client(ref).get("https://api.example.com/a")
+        assertNotNull(rig.alerts.alerts.value[AuthRegistry.alertOwner("acc_legacy_example")])
+
+        // Importing the old config again (e.g. with a better credential) replaces the account.
+        rig.registry.importAccount("acc_legacy_example", "example", 0, "Example", emptyMap(), Credential(accessToken = "new"))
+
+        assertNull(rig.alerts.alerts.value[AuthRegistry.alertOwner("acc_legacy_example")])
+        assertNull(rig.accountsFile.read().single().needsReauth)
     }
 
     @Test
