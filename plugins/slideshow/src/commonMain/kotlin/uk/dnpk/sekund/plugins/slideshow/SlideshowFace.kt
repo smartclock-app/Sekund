@@ -31,6 +31,7 @@ import uk.dnpk.sekund.sdk.clock.ClockFace
 import uk.dnpk.sekund.sdk.clock.DigitalClock
 import uk.dnpk.sekund.sdk.context.InstanceContext
 import uk.dnpk.sekund.sdk.theme.pluginToken
+import uk.dnpk.sekund.ui.components.ErrorCard
 import uk.dnpk.sekund.ui.theme.Sekund
 
 /**
@@ -61,9 +62,15 @@ class SlideshowFace(private val context: InstanceContext<SlideshowSettings>) : C
                 }
             }
 
+            // No photo to show and a reason why: say so in an error card. (Once a photo has loaded, a later
+            // failure just keeps showing it.)
             val note = problem
             if (picture == null && note != null) {
-                Text(note, style = Sekund.type.body, color = colors.onCardMuted, modifier = Modifier.align(Alignment.Center).padding(maxWidth * 0.05f))
+                ErrorCard(
+                    title = "Photos couldn't load",
+                    message = note,
+                    modifier = Modifier.align(Alignment.Center).padding(maxWidth * 0.05f),
+                )
             }
 
             TimeOverlay(width = maxWidth, modifier = Modifier.align(Alignment.BottomCenter))
