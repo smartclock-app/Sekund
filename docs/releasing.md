@@ -37,6 +37,20 @@ tag again. A new patch version is simpler once a release has been published.
 
 Every push to `main` and every pull request runs the tests ([`ci.yml`](../.github/workflows/ci.yml)).
 
+## Upgrading from the old Tauri app (0.x)
+
+The KMP app keeps the old package name (`uk.dnpk.sekund`) and release key, so it installs over 0.x with
+the device's data intact, and its `versionCode` (1.0.0 → `1000000`) is above any 0.x one.
+
+- **How 0.x finds it:** its updater widget takes the first `.apk` of the latest GitHub release. But it downloads
+  with a GitHub token built into 0.x, and once that token is revoked GitHub answers 401, so 0.x can't update
+  itself. Install 1.0.0 by hand once (`adb install -r sekund-1.0.0.apk`, or open the APK on the device); from
+  then on the app updates itself ([updates.md](updates.md)).
+- **Config:** 0.x kept `config.json` and `variables.css` in private storage. On its first start the new app
+  copies them into the config folder (only if it has no `config.json` yet) and imports them like any old
+  config; the original is kept in `backups/legacy-config-<time>.json`.
+- **Device owner:** an owner set up under 0.x stays the owner after the update (same package and receiver).
+
 ## One-time set-up
 
 ### 1. The repository

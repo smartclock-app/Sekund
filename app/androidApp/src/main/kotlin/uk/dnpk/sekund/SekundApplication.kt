@@ -15,8 +15,10 @@ import uk.dnpk.sekund.runtime.android.DeviceOwner
 import uk.dnpk.sekund.runtime.api.PlatformInfo
 import uk.dnpk.sekund.runtime.auth.secrets.AndroidKeystoreCipher
 import uk.dnpk.sekund.runtime.discovery.NsdAdvertiser
+import uk.dnpk.sekund.runtime.legacy.OldAppFiles
 import uk.dnpk.sekund.runtime.platform.PlatformServices
 import uk.dnpk.sekund.shell.ConfirmationView
+import java.io.File
 
 /**
  * Created once when the app process starts, before any screen. It owns the [AppGraph], so the app
@@ -56,8 +58,12 @@ class SekundApplication : Application() {
             updateInstaller = AndroidUpdateInstaller(this),
         )
 
+        val paths = AndroidPaths.resolve(this)
+        // After the old Tauri app updated itself to this one: bring its config across so it gets imported.
+        OldAppFiles.copyIfNeeded(oldDir = dataDir, configDir = File(paths.configDir.toString()))
+
         graph = AppGraph(
-            paths = AndroidPaths.resolve(this),
+            paths = paths,
             plugins = BuiltInPlugins,
             declarativePlugin = ::declarativePlugin,
             builtInDefinitions = { BuiltInDefinitions.readAll() },
