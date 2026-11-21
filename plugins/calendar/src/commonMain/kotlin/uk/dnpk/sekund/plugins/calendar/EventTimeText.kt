@@ -13,10 +13,9 @@ import uk.dnpk.sekund.sdk.context.TimePreferences
 import uk.dnpk.sekund.sdk.time.TimeFormat
 import kotlin.time.Duration.Companion.hours
 
-/** The "when" text under an event's title. [secondLine] is only used by long events that span days. */
+/** The "when" text under an event's title. */
 data class EventWhen(
     val firstLine: String,
-    val secondLine: String? = null,
 )
 
 /**
@@ -26,7 +25,7 @@ data class EventWhen(
  * |------------------------------------|-------------------------------------------------|
  * | all day, one day                   | `Friday 20th`                                   |
  * | all day, several days              | `Friday 20th — Sunday 22nd` (`— Tuesday 1st Jul` across months) |
- * | 24 hours or more                   | `Today (14:00) -` / `Friday 20th (10:00)`       |
+ * | 24 hours or more                   | `Today (14:00) — Friday 20th (10:00)`           |
  * | no length                          | `Today (09:30)`                                 |
  * | anything else                      | `Tomorrow (14:00 - 15:30)`                      |
  *
@@ -52,10 +51,8 @@ object EventTimeText {
 
         if (start.date != end.date && lastsADayOrMore(start, end)) {
             val withMonth = end.month != start.month || end.year != start.year
-            return EventWhen(
-                firstLine = "$startDay ($startTime) -",
-                secondLine = "${dayLabel(end.date, today, withMonth)} ($endTime)",
-            )
+            // Same dash as the whole-day ranges above.
+            return EventWhen("$startDay ($startTime) — ${dayLabel(end.date, today, withMonth)} ($endTime)")
         }
 
         if (start == end) return EventWhen("$startDay ($startTime)")

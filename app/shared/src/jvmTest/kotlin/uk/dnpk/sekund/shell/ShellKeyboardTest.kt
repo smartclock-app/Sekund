@@ -35,6 +35,10 @@ import uk.dnpk.sekund.ui.theme.SekundTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import uk.dnpk.sekund.ui.components.FocusVisibility
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Column
+import uk.dnpk.sekund.sdk.widget.widgetCardFocus
 
 /**
  * Drives the shell with key presses, the way a TV remote (or a keyboard on the desktop/Pi) does:
@@ -54,6 +58,19 @@ class ShellKeyboardTest {
         onNodeWithText("Widget B").assertIsFocused()
         onNodeWithText("Widget B").performKeyInput { pressKey(Key.DirectionUp) }
         onNodeWithText("Widget A").assertIsFocused()
+    }
+
+    @Test
+    fun aWidgetThatFocusesItsOwnCardsGetsAStopPerCard() = runComposeUiTest {
+        setContent { TestShell(sidebar = listOf("a", "cards", "b")) }
+
+        onNodeWithText("Widget A").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Card 1").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Card 2").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Widget B").assertIsFocused()
     }
 
     @Test
@@ -126,6 +143,19 @@ class ShellKeyboardTest {
     }
 }
 
+/** A sidebar widget with two cards, each its own focus stop. */
+private class CardsWidget : Widget {
+    override val focusesOwnCards: Boolean = true
+
+    @Composable
+    override fun Content(location: WidgetLocation) {
+        Column {
+            Text("Card 1", modifier = Modifier.widgetCardFocus())
+            Text("Card 2", modifier = Modifier.widgetCardFocus())
+        }
+    }
+}
+
 /** A sidebar widget that just shows [label]; it has an expanded view when [expandable]. */
 private class LabelWidget(private val label: String, private val expandable: Boolean) : Widget {
     @Composable
@@ -181,6 +211,7 @@ private fun TestShell(
     val widgets = mapOf(
         "a" to LabelWidget("Widget A", expandable = true),
         "b" to LabelWidget("Widget B", expandable = false),
+        "cards" to CardsWidget(),
     )
     val instances = widgets.mapValues { (id, widget) ->
         RunningInstance.Ready(

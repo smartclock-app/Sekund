@@ -100,7 +100,8 @@ remote.
 | `SekundButton` | buttons in three styles (`Primary`, `Tonal`, `Text`); at most one `Primary` per screen |
 | `FittedText` | text that shrinks to fit instead of being cut off (clocks, long titles) |
 | `QrCode` | a QR code, always black on white with a quiet zone |
-| `Modifier.sekundFocusRing()`, `sekundFocusable()`, `sekundFocusTrap()` (`Focus.kt`) | the focus outline and slight zoom for D-pad and keyboard use, and keeping focus inside a menu |
+| `Modifier.sekundFocusRing()`, `sekundFocusable()`, `sekundFocusTrap()` (`Focus.kt`) | the focus outline and slight zoom for D-pad and keyboard use, and keeping focus inside a menu. The outline only shows after a key press and hides again after 10 s without one (`FocusVisibility`) |
+| `Modifier.widgetCardFocus()` (sdk, `WidgetCardFocus.kt`) | for a widget with several cards (`focusesOwnCards = true`): each card is its own focus stop instead of the whole widget |
 | `BackHandler` | closes the topmost menu or page on Back, Esc or the Android back gesture |
 
 ## How plugins theme themselves

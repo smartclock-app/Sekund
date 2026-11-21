@@ -1,13 +1,17 @@
 package uk.dnpk.sekund.shell
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import uk.dnpk.sekund.runtime.instances.RunningInstance
 import uk.dnpk.sekund.runtime.instances.valueFor
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
+import uk.dnpk.sekund.sdk.widget.LocalWidgetCardActions
+import uk.dnpk.sekund.sdk.widget.WidgetCardActions
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
 import uk.dnpk.sekund.ui.components.ErrorCard
 import uk.dnpk.sekund.ui.components.sekundFocusable
@@ -51,8 +55,20 @@ fun InstanceSlot(
     // Tap (or OK on a remote) opens the expanded view, if the widget has one; long-press opens the
     // menu, as everywhere else. Every widget can take D-pad focus, even without an expanded view:
     // focus is how a remote scrolls the sidebar, and holding OK on it opens the menu.
+    val onClick = { if (widget.hasExpandedView) onExpand(instanceId) }
+
+    if (widget.focusesOwnCards) {
+        // Each of the widget's cards is its own focus stop (Modifier.widgetCardFocus), with these actions.
+        CompositionLocalProvider(LocalWidgetCardActions provides WidgetCardActions(onClick, onLongPress)) {
+            Box(modifier = Modifier.fillMaxWidth().focusGroup()) {
+                widget.Content(location)
+            }
+        }
+        return
+    }
+
     val focusModifier = Modifier.sekundFocusable(
-        onClick = { if (widget.hasExpandedView) onExpand(instanceId) },
+        onClick = onClick,
         onLongClick = onLongPress,
         shape = RoundedCornerShape(Sekund.theme.cardRadius),
     )

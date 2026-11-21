@@ -77,7 +77,7 @@ class EventTimeTextTest {
     fun `an event of a day or more shows start and end on two lines`() {
         val text = describe(event("1", start = at("2025-06-18T14:00"), end = at("2025-06-20T10:00")))
 
-        assertEquals(EventWhen("Today (14:00) -", "Friday 20th (10:00)"), text)
+        assertEquals(EventWhen("Today (14:00) — Friday 20th (10:00)"), text)
     }
 
     @Test

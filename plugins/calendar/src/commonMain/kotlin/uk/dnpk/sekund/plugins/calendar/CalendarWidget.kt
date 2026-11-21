@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ import uk.dnpk.sekund.sdk.context.LinkedInstance
 import uk.dnpk.sekund.sdk.context.Loadable
 import uk.dnpk.sekund.sdk.plugin.ExtensionPoints
 import uk.dnpk.sekund.sdk.widget.Widget
+import uk.dnpk.sekund.sdk.widget.widgetCardFocus
 import uk.dnpk.sekund.sdk.widget.WidgetLocation
 import uk.dnpk.sekund.ui.components.CardHeader
 import uk.dnpk.sekund.ui.components.MessageCard
@@ -88,6 +90,9 @@ class CalendarWidget(private val context: InstanceContext<CalendarSettings>) : W
         }
     }
 
+    /** "This week", "Next week"... are separate cards, so a remote moves between them one at a time. */
+    override val focusesOwnCards: Boolean = true
+
     @Composable
     override fun Content(location: WidgetLocation) {
         val now by context.time.everyMinute.collectAsState()
@@ -95,7 +100,7 @@ class CalendarWidget(private val context: InstanceContext<CalendarSettings>) : W
         val state by merged.collectAsState()
 
         if (settings.sources.isEmpty()) {
-            MessageCard(title = "No calendars chosen", message = "Pick some in this calendar's settings.")
+            MessageCard(title = "No calendars chosen", message = "Pick some in this calendar's settings.", modifier = Modifier.widgetCardFocus())
             return
         }
 
@@ -108,16 +113,17 @@ class CalendarWidget(private val context: InstanceContext<CalendarSettings>) : W
                     title = "Some events may be missing",
                     message = state.problems.joinToString("\n"),
                     kind = MessageKind.Warning,
+                    modifier = Modifier.widgetCardFocus(),
                 )
             }
 
             if (groups.isEmpty()) {
                 val message = if (state.stillLoading > 0) "Loading events…" else "No upcoming events"
-                MessageCard(title = message)
+                MessageCard(title = message, modifier = Modifier.widgetCardFocus())
             }
 
             for (group in groups) {
-                SekundCard(header = { CardHeader(group.title, icon = SekundIcons.Calendar) }) {
+                SekundCard(modifier = Modifier.widgetCardFocus(), header = { CardHeader(group.title, icon = SekundIcons.Calendar) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (event in group.events) {
                             val isToday = event.start.date <= now.date && event.end >= now

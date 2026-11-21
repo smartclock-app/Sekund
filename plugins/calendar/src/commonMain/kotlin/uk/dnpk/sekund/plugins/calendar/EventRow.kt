@@ -19,8 +19,6 @@ internal fun EventRow(event: CalendarEvent, timeText: EventWhen, isToday: Boolea
     val details = mutableListOf<String>()
     details.addAll(event.titleLines.drop(1))
     details.add(timeText.firstLine)
-    val secondLine = timeText.secondLine
-    if (secondLine != null) details.add(secondLine)
 
     ListRow(
         title = event.titleLines.firstOrNull() ?: "",

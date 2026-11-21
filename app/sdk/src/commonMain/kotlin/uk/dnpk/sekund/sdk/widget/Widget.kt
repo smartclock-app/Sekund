@@ -28,6 +28,14 @@ interface Widget {
     @Composable
     fun Content(location: WidgetLocation)
 
+    /**
+     * False (the default): the whole widget is one D-pad focus stop. True: the widget shows several
+     * cards and marks each with [widgetCardFocus], so a remote moves card by card (and the sidebar
+     * scrolls with it).
+     */
+    val focusesOwnCards: Boolean
+        get() = false
+
     /** True if tapping the widget should open [ExpandedContent] as a full-screen sheet. */
     val hasExpandedView: Boolean
         get() = false
