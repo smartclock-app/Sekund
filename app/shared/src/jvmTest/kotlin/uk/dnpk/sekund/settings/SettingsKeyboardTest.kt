@@ -27,6 +27,9 @@ import uk.dnpk.sekund.ui.components.sekundTextField
 import uk.dnpk.sekund.ui.theme.SekundTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import uk.dnpk.sekund.ui.components.FocusVisibility
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 /**
  * A settings page driven by key presses: focus starts on the first row, OK flips a switch row,
@@ -60,6 +63,33 @@ class SettingsKeyboardTest {
         back.backCompleted()
         waitForIdle()
         assertEquals(2, backs)
+    }
+
+    @Test
+    fun theFirstKeyOnlyShowsTheFocusRingAndItHidesAgainWhenIdle() = runComposeUiTest {
+        val back = DirectNavigationEventInput()
+        // The app's own behaviour: hidden at start, hidden again 10 s after the last key.
+        val visibility = FocusVisibility(hideAfterMs = 10_000L)
+        setContent { TestPage(back, onBack = {}, focusVisibility = visibility) }
+        waitForIdle()
+        onNodeWithText("24-hour clock").assertIsFocused()
+        assertFalse(visibility.keysPressed)
+
+        // The first Down only shows the ring; focus stays put.
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("24-hour clock").assertIsFocused()
+        assertTrue(visibility.keysPressed)
+
+        // Now it moves.
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Config folder").assertIsFocused()
+
+        // After 10 s without keys the ring hides, and the next Down only shows it again.
+        mainClock.advanceTimeBy(11_000L)
+        waitForIdle()
+        assertFalse(visibility.keysPressed)
+        onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        onNodeWithText("Config folder").assertIsFocused()
     }
 
     @Test
@@ -154,12 +184,18 @@ private fun TestScaffold(backInput: DirectNavigationEventInput, content: @Compos
         onDispose { backOwner.navigationEventDispatcher.removeInput(backInput) }
     }
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides backOwner) {
-        SekundTheme { content() }
+        SekundTheme(focusVisibility = remember { FocusVisibility.alwaysShown() }) { content() }
     }
 }
 
 @Composable
-private fun TestPage(backInput: DirectNavigationEventInput, onBack: () -> Unit, withTextBox: Boolean = false) {
+private fun TestPage(
+    backInput: DirectNavigationEventInput,
+    onBack: () -> Unit,
+    withTextBox: Boolean = false,
+    // Most tests want every key to act straight away, so the ring starts shown and never hides.
+    focusVisibility: FocusVisibility = remember { FocusVisibility.alwaysShown() },
+) {
     var on by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     val backOwner = rememberNavigationEventDispatcherOwner(parent = null)
@@ -168,7 +204,7 @@ private fun TestPage(backInput: DirectNavigationEventInput, onBack: () -> Unit, 
         onDispose { backOwner.navigationEventDispatcher.removeInput(backInput) }
     }
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides backOwner) {
-        SekundTheme {
+        SekundTheme(focusVisibility = focusVisibility) {
             SettingsPageScaffold(title = "Settings", onBack = onBack) {
                 SettingsGroup(title = "General") {
                     SettingsSwitchRow(title = "24-hour clock", checked = on, subtitle = "24-hour clock: ${if (on) "on" else "off"}") { checked ->

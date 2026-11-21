@@ -6,7 +6,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import uk.dnpk.sekund.ui.components.FocusVisibility
+import uk.dnpk.sekund.ui.components.LocalFocusVisibility
 
 private val LocalSekundTheme = staticCompositionLocalOf { SekundThemeTokens() }
 private val LocalSekundTypography = staticCompositionLocalOf<SekundTypography> {
@@ -35,6 +38,8 @@ object Sekund {
 @Composable
 fun SekundTheme(
     tokens: SekundThemeTokens = SekundThemeTokens(),
+    // One focus-ring state for everything inside, kept when the theme changes. Tests pass their own.
+    focusVisibility: FocusVisibility = remember { FocusVisibility() },
     content: @Composable () -> Unit,
 ) {
     val colors = tokens.colors
@@ -82,6 +87,7 @@ fun SekundTheme(
     CompositionLocalProvider(
         LocalSekundTheme provides tokens,
         LocalSekundTypography provides type,
+        LocalFocusVisibility provides focusVisibility,
     ) {
         MaterialTheme(colorScheme = materialColors, typography = materialType, content = content)
     }

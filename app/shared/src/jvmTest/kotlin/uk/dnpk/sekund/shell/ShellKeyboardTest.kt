@@ -34,6 +34,7 @@ import uk.dnpk.sekund.sdk.widget.WidgetLocation
 import uk.dnpk.sekund.ui.theme.SekundTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import uk.dnpk.sekund.ui.components.FocusVisibility
 
 /**
  * Drives the shell with key presses, the way a TV remote (or a keyboard on the desktop/Pi) does:
@@ -207,7 +208,7 @@ private fun TestShell(
         onDispose { backOwner.navigationEventDispatcher.removeInput(backInput) }
     }
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides backOwner) {
-        SekundTheme {
+        SekundTheme(focusVisibility = remember { FocusVisibility.alwaysShown() }) {
             Shell(state = state, fallbackClockFace = TestClockFace, menuItems = { menu }, onInstallUpdate = {})
         }
     }

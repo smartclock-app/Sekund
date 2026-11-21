@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -39,6 +40,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import uk.dnpk.sekund.ui.theme.Sekund
 
 // D-pad and keyboard focus, for TV remotes and for a keyboard on the desktop/Raspberry Pi.
@@ -60,6 +62,40 @@ private const val FOCUSED_SCALE = 1.03f
 private val RingWidth = 3.dp
 
 /**
+ * Whether the focus ring should show, a bit like a web page's `:focus-visible`:
+ * - hidden at startup, although something has focus (the shell's main panel);
+ * - shown when a key is pressed;
+ * - hidden again after [hideAfterMs] without a key press, or when a mouse or finger presses.
+ *
+ * While it's hidden, the first arrow or OK press only brings it back (see [sekundArrowKeys]).
+ *
+ * One is shared by everything inside a [SekundTheme][uk.dnpk.sekund.ui.theme.SekundTheme]
+ * ([LocalFocusVisibility]); [sekundArrowKeys], on the root of every full-screen layer, keeps it up to date.
+ *
+ * @param hideAfterMs how long the ring stays after the last key press; null to keep it.
+ * @param shownAtStart true to show the ring (and let the first key act) from the start.
+ */
+class FocusVisibility(
+    val hideAfterMs: Long? = 10_000L,
+    shownAtStart: Boolean = false,
+) {
+    /** True while the ring should show around whatever has focus. */
+    var keysPressed by mutableStateOf(shownAtStart)
+        internal set
+
+    /** Goes up on every key press, so the hide timer starts again. */
+    internal var lastKeyPress by mutableStateOf(0L)
+
+    companion object {
+        /** Always shows the ring and never swallows a key: for tests that drive the UI with keys. */
+        fun alwaysShown(): FocusVisibility = FocusVisibility(hideAfterMs = null, shownAtStart = true)
+    }
+}
+
+/** The [FocusVisibility] for this part of the UI. [SekundTheme][uk.dnpk.sekund.ui.theme.SekundTheme] provides a fresh one. */
+val LocalFocusVisibility = staticCompositionLocalOf { FocusVisibility() }
+
+/**
  * Draws a ring in the theme's `focusRing` colour around this element while it has D-pad/keyboard
  * focus, and zooms it slightly.
  *
@@ -70,8 +106,9 @@ private val RingWidth = 3.dp
  * Modifier.sekundFocusRing().clickable { ... }
  * ```
  *
- * The ring only shows while a remote or keyboard is being used: on a touch screen something can
- * still have focus (e.g. the shell's main panel at startup), but there's no point showing it.
+ * The ring only shows once a remote or keyboard key has been pressed ([FocusVisibility]): something
+ * has focus from startup (the shell's main panel), but there's no point showing it until then, and a
+ * tap or click hides it again.
  *
  * @param shape the ring's shape; by default rounded like a card.
  * @param zoom false to keep the size (e.g. for wide rows, where zooming would overlap neighbours).
@@ -80,7 +117,7 @@ fun Modifier.sekundFocusRing(shape: Shape? = null, zoom: Boolean = true): Modifi
     var focused by remember { mutableStateOf(false) }
     // InputMode.Keyboard = the last input came from keys (a D-pad counts); Touch = from a finger.
     val usingKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val showRing = focused && usingKeys
+    val showRing = focused && usingKeys && LocalFocusVisibility.current.keysPressed
     val theme = Sekund.theme
     val ringShape = shape ?: RoundedCornerShape(theme.cardRadius)
     val targetScale = if (showRing && zoom) FOCUSED_SCALE else 1f
@@ -118,17 +155,46 @@ fun Modifier.sekundFocusable(
  * Android already does this for a remote's D-pad, but the desktop only moves focus with Tab. Put
  * it on the root of each full-screen layer (the shell, a settings page, an overlay). Text boxes
  * see the arrows first (to move the cursor), so this only acts when they don't use them.
+ *
+ * It also notes whether keys or a pointer were used last, so the focus ring only shows after a key
+ * press ([FocusVisibility]).
  */
 fun Modifier.sekundArrowKeys(): Modifier = composed {
     val focusManager = LocalFocusManager.current
-    onKeyEvent { event ->
-        val direction = focusDirectionFor(event.key)
-        if (direction == null || event.type != KeyEventType.KeyDown) {
-            false
-        } else {
-            focusManager.moveFocus(direction)
+    val visibility = LocalFocusVisibility.current
+    // Hide the ring once no key has been pressed for a while. Restarts on every key press.
+    val hideAfter = visibility.hideAfterMs
+    if (hideAfter != null) {
+        LaunchedEffect(visibility, visibility.lastKeyPress) {
+            delay(hideAfter)
+            visibility.keysPressed = false
         }
     }
+    this
+        .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val wasHidden = !visibility.keysPressed
+            visibility.keysPressed = true
+            visibility.lastKeyPress += 1
+            // While the ring was hidden, an arrow or OK only brings it back, so you see where focus
+            // is before anything moves or is pressed. Other keys (Back, Menu...) work as usual.
+            wasHidden && (focusDirectionFor(event.key) != null || isOk(event.key))
+        }
+        .pointerInput(visibility) {
+            awaitEachGesture {
+                // Initial pass and not consumed: taps and clicks still work as before.
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                visibility.keysPressed = false
+            }
+        }
+        .onKeyEvent { event ->
+            val direction = focusDirectionFor(event.key)
+            if (direction == null || event.type != KeyEventType.KeyDown) {
+                false
+            } else {
+                focusManager.moveFocus(direction)
+            }
+        }
 }
 
 /** The way an arrow key moves focus, or null for any other key. */
