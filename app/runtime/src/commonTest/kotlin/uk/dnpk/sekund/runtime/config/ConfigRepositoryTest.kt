@@ -79,6 +79,28 @@ class ConfigRepositoryTest {
     }
 
     @Test
+    fun `the problem shown on screen is one short line`() = runTest {
+        val paths = newTestPaths()
+        // A trailing comma: the parser's message has hint lines and a copy of the file after its first line.
+        writeText(paths.configFile, "{ \"orientation\": \"portrait\", }")
+        val repository = ConfigRepository(paths)
+
+        repository.load { defaults }
+
+        val problem = repository.loadProblem.value
+        assertNotNull(problem)
+        assertFalse(problem.contains("\n"), problem)
+        assertFalse(problem.contains("JSON input"), problem)
+    }
+
+    @Test
+    fun `shortParserMessage keeps the first line and cuts very long ones`() {
+        assertEquals("Bad token at offset 3", shortParserMessage("Bad token at offset 3\nHint\nJSON input: {"))
+        assertEquals("unknown error", shortParserMessage(null))
+        assertEquals(10, shortParserMessage("x".repeat(50), maxLength = 10).length)
+    }
+
+    @Test
     fun `updates are saved to the file`() = runTest {
         val paths = newTestPaths()
         val repository = ConfigRepository(paths)

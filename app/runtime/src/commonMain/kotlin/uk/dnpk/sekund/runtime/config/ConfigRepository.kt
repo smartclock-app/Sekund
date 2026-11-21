@@ -205,9 +205,9 @@ class ConfigRepository(
             return ConfigJson.decodeFromString(AppConfig.serializer(), text)
         } catch (error: SerializationException) {
             // Invalid JSON, or valid JSON in the wrong shape.
-            val problem = "config.json couldn't be read, so $whatHappensNow: ${error.message}"
-            log.e { problem }
-            currentLoadProblem.value = problem
+            // The log gets the parser's whole message; the on-screen card gets only its first line.
+            log.e { "config.json couldn't be read, so $whatHappensNow: ${error.message}" }
+            currentLoadProblem.value = "config.json couldn't be read, so $whatHappensNow: ${shortParserMessage(error.message)}"
             return null
         }
     }
@@ -267,4 +267,17 @@ fun etagOf(config: AppConfig): String {
  */
 private val ConfigJson: Json = Json(from = SekundPrettyJson) {
     coerceInputValues = true
+}
+
+/**
+ * The first line of a parser error, which says what's wrong and where (e.g. "Unexpected JSON token at
+ * offset 120: Trailing comma before the end of JSON object at path: $.clock").
+ *
+ * The lines after it are hints for programmers and a copy of the file ("JSON input: ..."), which would
+ * make the error card very tall. Very long first lines are cut at [maxLength] characters.
+ */
+internal fun shortParserMessage(message: String?, maxLength: Int = 200): String {
+    val firstLine = message?.lineSequence()?.firstOrNull { line -> line.isNotBlank() }?.trim()
+    if (firstLine.isNullOrEmpty()) return "unknown error"
+    return if (firstLine.length <= maxLength) firstLine else firstLine.take(maxLength - 1) + "…"
 }
